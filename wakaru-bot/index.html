@@ -4,7 +4,87 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="color-scheme" content="light dark">
-<title>わかるボット</title>
+<meta name="theme-color" content="#f4f5f7" media="(prefers-color-scheme: light)">
+<meta name="theme-color" content="#101216" media="(prefers-color-scheme: dark)">
+
+<!-- SEO -->
+<title>わかるボット｜愚痴に「わかる」「それな」としか返さない無料チャット</title>
+<meta name="description" content="愚痴を入力すると「わかる」「それな」「ほんとそれ」としか返さない、アドバイスなしの共感チャットボット。登録・ログイン不要、無料、会話は保存されません。スマホ・ダークモード対応。">
+<meta name="keywords" content="わかるボット,愚痴,チャットボット,共感,それな,わかる,ストレス発散,無料,ログイン不要">
+<meta name="robots" content="index,follow,max-image-preview:large,max-snippet:-1">
+<meta name="author" content="わかるボット">
+<link rel="canonical" href="https://staging.d2kbkdqfxx6b6o.amplifyapp.com/">
+<link rel="icon" href="favicon.svg" type="image/svg+xml">
+
+<!-- OGP / Twitter -->
+<meta property="og:type" content="website">
+<meta property="og:site_name" content="わかるボット">
+<meta property="og:locale" content="ja_JP">
+<meta property="og:title" content="わかるボット｜愚痴に「わかる」としか返さないチャット">
+<meta property="og:description" content="アドバイスなし。「わかる」「それな」だけ返す共感チャットボット。登録不要・無料。">
+<meta property="og:url" content="https://staging.d2kbkdqfxx6b6o.amplifyapp.com/">
+<meta property="og:image" content="https://staging.d2kbkdqfxx6b6o.amplifyapp.com/og.png">
+<meta property="og:image:width" content="1200">
+<meta property="og:image:height" content="630">
+<meta property="og:image:alt" content="「おつかれ。なんかあった？」「わかる」と返すチャット画面">
+<meta name="twitter:card" content="summary_large_image">
+<meta name="twitter:title" content="わかるボット｜愚痴に「わかる」としか返さないチャット">
+<meta name="twitter:description" content="アドバイスなし。「わかる」「それな」だけ返す共感チャットボット。登録不要・無料。">
+<meta name="twitter:image" content="https://staging.d2kbkdqfxx6b6o.amplifyapp.com/og.png">
+
+<!-- 構造化データ -->
+<script type="application/ld+json">
+{
+  "@context": "https://schema.org",
+  "@graph": [
+    {
+      "@type": "WebSite",
+      "@id": "https://staging.d2kbkdqfxx6b6o.amplifyapp.com/#website",
+      "url": "https://staging.d2kbkdqfxx6b6o.amplifyapp.com/",
+      "name": "わかるボット",
+      "inLanguage": "ja"
+    },
+    {
+      "@type": "WebApplication",
+      "name": "わかるボット",
+      "url": "https://staging.d2kbkdqfxx6b6o.amplifyapp.com/",
+      "description": "愚痴を入力すると「わかる」「それな」としか返さない共感チャットボット。",
+      "applicationCategory": "EntertainmentApplication",
+      "operatingSystem": "All",
+      "browserRequirements": "Requires JavaScript",
+      "inLanguage": "ja",
+      "isAccessibleForFree": true,
+      "offers": { "@type": "Offer", "price": "0", "priceCurrency": "JPY" },
+      "isPartOf": { "@id": "https://staging.d2kbkdqfxx6b6o.amplifyapp.com/#website" }
+    },
+    {
+      "@type": "FAQPage",
+      "mainEntity": [
+        {
+          "@type": "Question",
+          "name": "わかるボットとは何ですか？",
+          "acceptedAnswer": { "@type": "Answer", "text": "愚痴を入力すると「わかる」「それな」「ほんとそれ」など共感の一言だけを返す、アドバイスをしないチャットボットです。" }
+        },
+        {
+          "@type": "Question",
+          "name": "料金や登録は必要ですか？",
+          "acceptedAnswer": { "@type": "Answer", "text": "無料で、登録やログインは不要です。" }
+        },
+        {
+          "@type": "Question",
+          "name": "入力した内容は保存されますか？",
+          "acceptedAnswer": { "@type": "Answer", "text": "入力内容はサーバーへ送信されず、保存もされません。ページを閉じると消えます。" }
+        },
+        {
+          "@type": "Question",
+          "name": "ときどき「うーん、わからない」と返すのはなぜですか？",
+          "acceptedAnswer": { "@type": "Answer", "text": "約10回に1回、あえて共感できないと返す仕様です。" }
+        }
+      ]
+    }
+  ]
+}
+</script>
 <style>
   :root {
     --bg: #f4f5f7;
@@ -33,14 +113,21 @@
     }
   }
   * { box-sizing: border-box; }
-  html, body { height: 100%; margin: 0; }
+  html, body { margin: 0; }
   body {
     background: var(--bg);
     color: var(--text);
     font-family: -apple-system, BlinkMacSystemFont, "Hiragino Sans", "Noto Sans JP", "Yu Gothic", sans-serif;
     display: flex;
-    justify-content: center;
+    flex-direction: column;
+    align-items: center;
   }
+  header h1 { font-size: inherit; margin: 0; display: inline; }
+  .about { width: 100%; max-width: 640px; padding: 28px 16px 40px; line-height: 1.8; font-size: 14px; }
+  .about h2 { font-size: 16px; margin: 28px 0 8px; }
+  .about p, .about dd { margin: 0 0 8px; color: var(--muted); }
+  .about dt { font-weight: 700; margin-top: 12px; }
+  .about dd { margin-left: 0; }
   .app {
     width: 100%;
     max-width: 640px;
@@ -131,7 +218,7 @@
 </head>
 <body>
 <div class="app">
-  <header>わかるボット<small>愚痴、聞くよ（聞くだけ）</small></header>
+  <header><h1>わかるボット</h1><small>愚痴、聞くよ（聞くだけ）</small></header>
   <div id="log" role="log" aria-live="polite"></div>
   <form id="form">
     <textarea id="input" rows="1" placeholder="愚痴をどうぞ…" aria-label="メッセージ"></textarea>
@@ -139,6 +226,23 @@
   </form>
   <div class="hint">Enterで送信 / Shift+Enterで改行</div>
 </div>
+
+<main class="about">
+  <noscript><p>このチャットはJavaScriptが必要です。JavaScriptを有効にしてお使いください。</p></noscript>
+  <h2>わかるボットとは</h2>
+  <p>愚痴を入力すると「わかる」「それな」「ほんとそれ」など、共感の一言だけを返すチャットボットです。解決策やアドバイスは言いません。ただ聞いてほしいときにどうぞ。</p>
+  <h2>特徴</h2>
+  <p>登録・ログイン不要で無料。入力内容はサーバーに送信されず、保存もされません。スマホとダークモードに対応しています。</p>
+  <h2>よくある質問</h2>
+  <dl>
+    <dt>料金や登録は必要ですか？</dt>
+    <dd>無料で、登録やログインは不要です。</dd>
+    <dt>入力した内容は保存されますか？</dt>
+    <dd>保存されません。ページを閉じると消えます。</dd>
+    <dt>ときどき「うーん、わからない」と返すのはなぜですか？</dt>
+    <dd>約10回に1回、あえて共感できないと返す仕様です。</dd>
+  </dl>
+</main>
 
 <script>
 (() => {
