@@ -1,0 +1,10 @@
+.venv/
+__pycache__/
+out/
+*.mp3
+*.m4a
+*.wav
+*.mp4
+*.flac
+*.ogg
+*.webm
