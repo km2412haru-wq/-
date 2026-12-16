@@ -8,6 +8,7 @@
 | 🗺️ **世界史マップ** | [`world-history-map/`](./world-history-map) | 世界地図から国を選ぶと、その国の歴史をWikipediaから要約表示するアプリ（Next.js） |
 | 📘 **AWS SAA-C03 学習ツール** | [`aws-saa-study/`](./aws-saa-study) | AWS認定ソリューションアーキテクト–アソシエイト試験対策の個人学習アプリ（React + Vite、データはlocalStorageに保存） |
 | 🩺 **Vitalog** | [`vitalog/`](./vitalog) | 成人発症スティル病(AOSD)当事者本人のための体調・服薬・生活負荷トラッキングPWA（Next.js、データはlocalStorageに保存） |
+| 🧠 **記憶ブログ** | [`memory-blog/`](./memory-blog) | 学んだことを自分の言葉で記録し、間隔反復で復習する個人ブログ（単一HTML、デスクトップに置いて使える） |
 
 各アプリの詳しい説明・セットアップ手順は、それぞれのディレクトリ内の README を参照してください。
 
