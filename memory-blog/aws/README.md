@@ -1,12 +1,15 @@
-# 記憶ブログ AWS版(段階1)
+# 記憶ブログ AWS版(段階1 + 毎朝のメール)
 
-ログインして、書く・読む・復習する。記事はクラウドに保存される。毎朝のメールと ServiceNow 連携は次の段階。
+ログインして、書く・読む・復習する。記事はクラウドに保存される。毎朝、1・3・7・14・30日前に書いた記事をメールで知らせる。ServiceNow 連携は次の段階。
 
 ```
 ブラウザ ─┬─ Amplify Hosting(画面)
           ├─ Cognito(ログイン)
           └─ API Gateway ── Lambda ─┬─ Aurora DSQL(記事・復習履歴)
                                     └─ S3(画像、非公開)
+
+EventBridge Scheduler(毎朝7時) ── Lambda ── Aurora DSQL(読むだけ)
+                                    └─ SNS ── Gmail(対象の記事がある日だけ)
 ```
 
 ## 用意するもの
@@ -27,9 +30,9 @@ sam build
 sam deploy --guided --stack-name memory-blog --region ap-northeast-1 --capabilities CAPABILITY_IAM
 ```
 
-質問には基本的に Enter でよい。`... has no authentication. Is this okay?` が出た場合は内容を確認し、心当たりがなければ中止する。
+質問には基本的に Enter でよい。`NotifyEmail` では、メールを受け取るアドレスを入力する(`samconfig.toml` に保存される。このファイルは `.gitignore` 済みで、リポジトリには入らない)。`... has no authentication. Is this okay?` が出た場合は内容を確認し、心当たりがなければ中止する。
 
-テーブルと権限を作る(最初の1回。結果に `"ok": true` が出れば成功)。
+テーブルと権限を作る(最初の1回。メール用の読み取り専用ユーザーもここで作る。結果に `"ok": true` が出れば成功)。
 
 ```sh
 sam remote invoke SetupFunction --stack-name memory-blog --region ap-northeast-1
@@ -42,6 +45,21 @@ node scripts/deploy-web.mjs memory-blog
 ```
 
 AWS CLI の既定リージョンが東京でない場合は、先に環境変数 `AWS_REGION=ap-northeast-1` を設定する。
+
+## 毎朝のメールを受け取る
+
+1. デプロイ後、SNS から確認メールが届く。本文のリンク(Confirm subscription)を押す。押すまで通知は届かない。
+2. 迷惑メールに入っていないか確認する。
+3. 毎朝7:00(日本時間)に、1・3・7・14・30日前に書いた記事があれば、1通にまとめて届く。なければ送らない。
+4. 件名は英語、本文は日本語。「要点」は本文の冒頭約120字。リンクはサイトのトップ。
+
+動作を試すには次を実行する。今日書いた記事は対象外なので、最短で書いた翌日(1日前)から届く。対象の記事がなければ何も送られない。
+
+```sh
+sam remote invoke NotifyFunction --stack-name memory-blog --region ap-northeast-1
+```
+
+結果が `"sent": false` なら、対象の記事がなかったということ。止めるには、AWS の画面で EventBridge Scheduler のスケジュールを無効にする。
 
 ## 自分のユーザーを作る
 
@@ -60,7 +78,8 @@ AWSの画面で **Cognito → ユーザープール → memory-blog → ユー�
 
 ## 更新する
 
-- APIや構成を変えた: `sam build && sam deploy`(テーブルを変えた時は SetupFunction も)
+- APIや構成を変えた: `sam build && sam deploy`(テーブルや DB の権限を変えた時は SetupFunction も)
+- メールの選び方を変えた時のテスト: `cd api && node --test`
 - 画面だけ変えた: `node scripts/deploy-web.mjs memory-blog`
 
 ## 知っておくこと

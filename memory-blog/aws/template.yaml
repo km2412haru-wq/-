@@ -1,6 +1,12 @@
 AWSTemplateFormatVersion: '2010-09-09'
 Transform: AWS::Serverless-2016-10-31
-Description: 記憶ブログ (段階1 - ログイン、書く・読む・復習)
+Description: 記憶ブログ (段階1 - ログイン、書く・読む・復習 / 毎朝のメール通知)
+
+Parameters:
+  NotifyEmail:
+    Type: String
+    Description: 毎朝のメールを受け取るアドレス (リポジトリには書かない。sam deploy --guided で入力する)
+    AllowedPattern: '[^\s@]+@[^\s@]+\.[^\s@]+'
 
 Globals:
   Function:
@@ -124,6 +130,42 @@ Resources:
         Review: { Type: HttpApi, Properties: { ApiId: !Ref Api, Method: POST,   Path: '/posts/{id}/review' } }
         Upload: { Type: HttpApi, Properties: { ApiId: !Ref Api, Method: POST,   Path: '/posts/{id}/images/{imageId}' } }
 
+  # ---- 毎朝のメール (Scheduler → Lambda → SNS → メール) ----
+  NotifyTopic:
+    Type: AWS::SNS::Topic
+  NotifySubscription:
+    Type: AWS::SNS::Subscription
+    Properties:
+      TopicArn: !Ref NotifyTopic
+      Protocol: email
+      Endpoint: !Ref NotifyEmail
+  NotifyFunction:
+    Type: AWS::Serverless::Function
+    Properties:
+      CodeUri: api/
+      Handler: notify.handler
+      Environment:
+        Variables:
+          DB_HOST: !GetAtt Database.Endpoint
+          TOPIC_ARN: !Ref NotifyTopic
+          SITE_URL: !Sub 'https://main.${Site.DefaultDomain}/'
+      Policies:
+        - Statement:
+            - Effect: Allow
+              Action: dsql:DbConnect
+              Resource: !GetAtt Database.ResourceArn
+            - Effect: Allow
+              Action: sns:Publish
+              Resource: !Ref NotifyTopic
+      Events:
+        Morning:
+          Type: ScheduleV2
+          Properties:
+            ScheduleExpression: cron(0 7 * * ? *)
+            ScheduleExpressionTimezone: Asia/Tokyo
+            RetryPolicy:
+              MaximumRetryAttempts: 2
+
   # 最初に1回だけ手で実行する (テーブルと権限を作る)
   SetupFunction:
     Type: AWS::Serverless::Function
@@ -135,6 +177,7 @@ Resources:
         Variables:
           DB_HOST: !GetAtt Database.Endpoint
           API_ROLE_ARN: !GetAtt ApiFunctionRole.Arn
+          NOTIFY_ROLE_ARN: !GetAtt NotifyFunctionRole.Arn
       Policies:
         - Statement:
             - Effect: Allow
@@ -154,5 +197,7 @@ Outputs:
     Value: !Ref UserPoolClient
   UserPoolId:
     Value: !Ref UserPool
+  NotifyFunctionName:
+    Value: !Ref NotifyFunction
   SetupFunctionName:
     Value: !Ref SetupFunction
