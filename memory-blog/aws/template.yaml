@@ -1,0 +1,158 @@
+AWSTemplateFormatVersion: '2010-09-09'
+Transform: AWS::Serverless-2016-10-31
+Description: 記憶ブログ (段階1 - ログイン、書く・読む・復習)
+
+Globals:
+  Function:
+    Runtime: nodejs24.x
+    Architectures: [arm64]
+    MemorySize: 512
+    Timeout: 20
+
+Resources:
+  # ---- 画面の置き場 ----
+  Site:
+    Type: AWS::Amplify::App
+    Properties:
+      Name: !Ref AWS::StackName
+      Platform: WEB
+  SiteBranch:
+    Type: AWS::Amplify::Branch
+    Properties:
+      AppId: !GetAtt Site.AppId
+      BranchName: main
+
+  # ---- ログイン (ユーザーは管理者だけが作れる) ----
+  UserPool:
+    Type: AWS::Cognito::UserPool
+    DeletionPolicy: Retain
+    UpdateReplacePolicy: Retain
+    Properties:
+      UserPoolName: !Ref AWS::StackName
+      UsernameAttributes: [email]
+      AdminCreateUserConfig:
+        AllowAdminCreateUserOnly: true
+  UserPoolDomain:
+    Type: AWS::Cognito::UserPoolDomain
+    Properties:
+      UserPoolId: !Ref UserPool
+      Domain: !Sub
+        - memory-blog-${Suffix}
+        - Suffix: !Select [0, !Split ['-', !Select [2, !Split ['/', !Ref 'AWS::StackId']]]]
+  UserPoolClient:
+    Type: AWS::Cognito::UserPoolClient
+    Properties:
+      UserPoolId: !Ref UserPool
+      GenerateSecret: false
+      SupportedIdentityProviders: [COGNITO]
+      AllowedOAuthFlowsUserPoolClient: true
+      AllowedOAuthFlows: [code]
+      AllowedOAuthScopes: [openid, email]
+      CallbackURLs: [!Sub 'https://main.${Site.DefaultDomain}/']
+      LogoutURLs: [!Sub 'https://main.${Site.DefaultDomain}/']
+      PreventUserExistenceErrors: ENABLED
+      RefreshTokenValidity: 90
+      TokenValidityUnits:
+        RefreshToken: days
+
+  # ---- データ ----
+  Database:
+    Type: AWS::DSQL::Cluster
+    DeletionPolicy: Retain
+    UpdateReplacePolicy: Retain
+    Properties:
+      DeletionProtectionEnabled: true
+  Images:
+    Type: AWS::S3::Bucket
+    DeletionPolicy: Retain
+    UpdateReplacePolicy: Retain
+    Properties:
+      PublicAccessBlockConfiguration:
+        BlockPublicAcls: true
+        BlockPublicPolicy: true
+        IgnorePublicAcls: true
+        RestrictPublicBuckets: true
+      VersioningConfiguration:
+        Status: Enabled
+      CorsConfiguration:
+        CorsRules:
+          - AllowedOrigins: [!Sub 'https://main.${Site.DefaultDomain}']
+            AllowedMethods: [GET, PUT]
+            AllowedHeaders: [content-type]
+
+  # ---- API ----
+  Api:
+    Type: AWS::Serverless::HttpApi
+    Properties:
+      CorsConfiguration:
+        AllowOrigins: [!Sub 'https://main.${Site.DefaultDomain}']
+        AllowMethods: [GET, PUT, POST, DELETE]
+        AllowHeaders: [authorization, content-type]
+      Auth:
+        DefaultAuthorizer: Cognito
+        Authorizers:
+          Cognito:
+            IdentitySource: $request.header.Authorization
+            JwtConfiguration:
+              issuer: !Sub 'https://cognito-idp.${AWS::Region}.amazonaws.com/${UserPool}'
+              audience: [!Ref UserPoolClient]
+      DefaultRouteSettings:
+        ThrottlingRateLimit: 10
+        ThrottlingBurstLimit: 50
+
+  ApiFunction:
+    Type: AWS::Serverless::Function
+    Properties:
+      CodeUri: api/
+      Handler: index.handler
+      Environment:
+        Variables:
+          DB_HOST: !GetAtt Database.Endpoint
+          BUCKET: !Ref Images
+      Policies:
+        - Statement:
+            - Effect: Allow
+              Action: dsql:DbConnect
+              Resource: !GetAtt Database.ResourceArn
+            - Effect: Allow
+              Action: [s3:GetObject, s3:PutObject, s3:DeleteObject]
+              Resource: !Sub '${Images.Arn}/*'
+      Events:
+        List:   { Type: HttpApi, Properties: { ApiId: !Ref Api, Method: GET,    Path: /posts } }
+        Save:   { Type: HttpApi, Properties: { ApiId: !Ref Api, Method: PUT,    Path: '/posts/{id}' } }
+        Delete: { Type: HttpApi, Properties: { ApiId: !Ref Api, Method: DELETE, Path: '/posts/{id}' } }
+        Review: { Type: HttpApi, Properties: { ApiId: !Ref Api, Method: POST,   Path: '/posts/{id}/review' } }
+        Upload: { Type: HttpApi, Properties: { ApiId: !Ref Api, Method: POST,   Path: '/posts/{id}/images/{imageId}' } }
+
+  # 最初に1回だけ手で実行する (テーブルと権限を作る)
+  SetupFunction:
+    Type: AWS::Serverless::Function
+    Properties:
+      CodeUri: api/
+      Handler: setup.handler
+      Timeout: 60
+      Environment:
+        Variables:
+          DB_HOST: !GetAtt Database.Endpoint
+          API_ROLE_ARN: !GetAtt ApiFunctionRole.Arn
+      Policies:
+        - Statement:
+            - Effect: Allow
+              Action: dsql:DbConnectAdmin
+              Resource: !GetAtt Database.ResourceArn
+
+Outputs:
+  SiteUrl:
+    Value: !Sub 'https://main.${Site.DefaultDomain}/'
+  AmplifyAppId:
+    Value: !GetAtt Site.AppId
+  ApiUrl:
+    Value: !GetAtt Api.ApiEndpoint
+  LoginDomain:
+    Value: !Sub 'https://${UserPoolDomain}.auth.${AWS::Region}.amazoncognito.com'
+  ClientId:
+    Value: !Ref UserPoolClient
+  UserPoolId:
+    Value: !Ref UserPool
+  SetupFunctionName:
+    Value: !Ref SetupFunction
