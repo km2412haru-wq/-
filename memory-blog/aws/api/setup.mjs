@@ -14,7 +14,12 @@ async function ensureUser(client, role, arn) {
   } catch (e) {
     if (!/already/i.test(e.message)) throw e;
   }
-  await client.query(`GRANT USAGE ON SCHEMA public TO ${role}`);
+  // DSQL では public スキーマの権限を変えられない(system entity)。その場合は飛ばす
+  try {
+    await client.query(`GRANT USAGE ON SCHEMA public TO ${role}`);
+  } catch (e) {
+    if (!/system entity/i.test(e.message)) throw e;
+  }
 }
 
 export async function handler() {
