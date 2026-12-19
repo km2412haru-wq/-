@@ -57,6 +57,10 @@ article h1{font:700 34px/1.5 var(--serif);margin:6px 0 14px;letter-spacing:.02em
 .body pre{background:var(--acc2);padding:16px;border-radius:8px;overflow:auto;line-height:1.6}
 .body pre code{background:none;padding:0}
 .body img{max-width:100%;border-radius:6px;display:block;margin:1.4em auto}
+#pvBox img{cursor:pointer;outline:2px solid transparent}
+#pvBox img:hover{outline-color:var(--acc)}
+.pvl{margin:10px 0 0;padding-top:12px;border-top:1px dashed var(--line);font-size:13px;color:var(--sub)}
+.pvbox{padding:6px 0 18px;min-height:120px}
 .afoot{margin-top:56px;padding:20px 22px;border:1px solid var(--line);border-radius:10px;font-size:14px}
 .afoot .row{display:flex;gap:10px;flex-wrap:wrap;align-items:center;margin-top:10px}
 .btn{border:1px solid var(--line);border-radius:99px;padding:4px 16px;font-size:13.5px}
@@ -72,7 +76,7 @@ article h1{font:700 34px/1.5 var(--serif);margin:6px 0 14px;letter-spacing:.02em
 .rv .ans{text-align:left;margin-top:40px;padding-top:30px;border-top:1px solid var(--line)}
 /* editor */
 .ed input.t{width:100%;border:0;outline:0;background:none;font:700 32px/1.5 var(--serif);padding:6px 0;border-bottom:1px solid var(--line)}
-.ed textarea{width:100%;min-height:380px;border:0;outline:0;background:none;resize:vertical;font:17px/2 var(--serif);padding:18px 0}
+.ed textarea{width:100%;min-height:260px;border:0;outline:0;background:none;resize:vertical;font:17px/2 var(--serif);padding:18px 0}
 .ed .tools{display:flex;gap:6px;flex-wrap:wrap;padding:10px 0;border-bottom:1px solid var(--line);position:sticky;top:50px;background:var(--bg);z-index:2}
 .ed .meta input{width:100%;border:0;border-bottom:1px solid var(--line);outline:0;background:none;padding:8px 0;font-size:14.5px}
 .ed .meta{display:grid;gap:6px;margin:14px 0 20px}
@@ -169,11 +173,22 @@ const fmt=t=>new Date(t).toLocaleDateString("ja-JP",{year:"numeric",month:"long"
 const isDue=p=>p.next<=Date.now();
 const byId=id=>posts.find(p=>p.id===id);
 
+// 画像の書き方: ![説明](img:ID) または ![説明](img:ID|50) (50 は幅の%。省略すると100)
+const IMG_RE=/!\[([^\]]*)\]\((https?:[^)\s|]+|img:[a-z0-9]+)(?:\|(\d{1,3}))?\)/g;
+// 本文の n 番目の画像の大きさを pct% に書き換える(コードブロックの中は数えない)
+function resizeImage(body,n,pct){
+  const mask=body.replace(/```[\s\S]*?```/g,m=>" ".repeat(m.length));
+  const re=new RegExp(IMG_RE.source,"g");let m,i=0;
+  while((m=re.exec(mask))){
+    if(i++===n)return body.slice(0,m.index)+`![${m[1]}](${m[2]}${pct<100?"|"+pct:""})`+body.slice(m.index+m[0].length);
+  }
+  return body;
+}
 function md(src,imgs){
-  imgs=imgs||{};const blocks=[];
+  imgs=imgs||{};const blocks=[];let imgN=0;
   let s=esc(src).replace(/```([\s\S]*?)```/g,(_,c)=>{blocks.push("<pre><code>"+c.replace(/^\n/,"")+"</code></pre>");return "\u0000"+(blocks.length-1)+"\u0000"});
   const inline=t=>t.replace(/`([^`]+)`/g,"<code>$1</code>").replace(/\*\*([^*]+)\*\*/g,"<b>$1</b>")
-    .replace(/!\[([^\]]*)\]\((https?:[^)\s]+|img:[a-z0-9]+)\)/g,(_,a,u)=>{const src=u.startsWith("img:")?(imgs[u.slice(4)]||""):u;return `<img alt="${a}" src="${esc(src)}">`})
+    .replace(IMG_RE,(_,a,u,w)=>{const src=u.startsWith("img:")?(imgs[u.slice(4)]||""):u;const pct=Math.min(100,Math.max(10,+w||100));return `<img alt="${a}" src="${esc(src)}" data-n="${imgN++}" data-w="${pct}"${pct<100?` style="width:${pct}%"`:""}>`})
     .replace(/\[([^\]]+)\]\((https?:[^)\s]+)\)/g,'<a href="$2" target="_blank" rel="noopener">$1</a>');
   const out=[];let list=false;
   for(const line of s.split("\n")){
@@ -188,7 +203,7 @@ function md(src,imgs){
   return out.join("\n").replace(/\u0000(\d+)\u0000/g,(_,i)=>blocks[i]);
 }
 const excerpt=b=>b.replace(/```[\s\S]*?```/g,"").replace(/!\[[^\]]*\]\([^)]*\)/g,"").replace(/\[([^\]]+)\]\([^)]*\)/g,"$1").replace(/[#>*`]/g,"").replace(/^\s*-\s/gm,"").replace(/\s+/g," ").trim().slice(0,150);
-const firstImg=p=>{const m=p.body.match(/!\[[^\]]*\]\(img:([a-z0-9]+)\)/);return m&&p.images&&p.images[m[1]]};
+const firstImg=p=>{const m=p.body.match(/!\[[^\]]*\]\(img:([a-z0-9]+)(?:\|\d+)?\)/);return m&&p.images&&p.images[m[1]]};
 const readMin=p=>Math.max(1,Math.round(p.body.length/500));
 const dueList=()=>posts.filter(isDue).sort((a,b)=>a.next-b.next);
 
@@ -260,10 +275,10 @@ function render(){
     h=`<div class="ed"><button class="back" data-go="${view.id?"post":"home"}">← もどる</button>
       <input class="t" id="eT" placeholder="タイトル" value="${esc(view.draft.title)}">
       <div class="tools">${[["## ","見出し"],["**","太字"],["- ","箇条書き"],["> ","引用"],["`","コード"]].map(([k,l])=>`<button class="btn" data-ins="${esc(k)}">${l}</button>`).join("")}
-        <button class="btn" id="imgBtn">🖼 画像</button><input type="file" id="imgFile" accept="image/*" hidden>
-        <button class="btn ghost" id="pv">${view.pv?"編集にもどる":"プレビュー"}</button></div>
-      ${view.pv?`<div class="body" style="padding:18px 0;min-height:380px">${md(view.draft.body,draftImgs)||'<span class="tip">（本文なし）</span>'}</div>`
-        :`<textarea id="eB" placeholder="ここに本文を書く。自分の言葉で、要点・なぜ大事か・例…&#10;画像は貼り付け(Ctrl+V)かドラッグでも入れられます。">${esc(view.draft.body)}</textarea>`}
+        <button class="btn" id="imgBtn">🖼 画像</button><input type="file" id="imgFile" accept="image/*" hidden></div>
+      <textarea id="eB" placeholder="ここに本文を書く。自分の言葉で、要点・なぜ大事か・例…&#10;画像は貼り付け(Ctrl+V)かドラッグでも入れられます。">${esc(view.draft.body)}</textarea>
+      <div class="pvl">プレビュー（画像を押すと、大きさが変わります）</div>
+      <div class="body pvbox" id="pvBox">${pvHtml()}</div>
       <div class="meta"><input id="eS" type="url" placeholder="出典URL（任意）" value="${esc(view.draft.source)}"><input id="eG" placeholder="タグ（カンマ区切り）" value="${esc(view.draft.tags)}"></div>
       <p class="tip">💡 コピペではなく「自分の言葉で」書くと記憶に残ります。公開後、1→3→7→14→30→90日…と自動で復習日が来ます。</p>
       <button class="btn pri" id="eSave" style="padding:7px 30px;font-size:15px">公開する</button></div>`;
@@ -272,13 +287,13 @@ function render(){
     <div class="row"><button class="btn" data-act="json">JSON保存</button><button class="btn" data-act="md">Markdown保存</button><button class="btn" data-act="imp">読み込み</button><button class="btn ghost" data-act="rename">ブログ名を変更</button><button class="btn ghost" data-act="logout">ログアウト</button></div>
     <input type="file" id="file" accept=".json" hidden></footer>`;
   m.innerHTML=h;
-  if(view.mode==="edit"&&!view.pv)$("#eT").value||$("#eT").focus();
+  if(view.mode==="edit")$("#eT").value||$("#eT").focus();
 }
 function go(o){Object.assign(view,o);render();window.scrollTo(0,0)}
 function startEdit(id){
   const p=byId(id);
   draftImgs=Object.assign({},p&&p.images);
-  go({mode:"edit",id:id||null,newId:null,pv:false,draft:{title:p?p.title:"",body:p?p.body:"",source:p?p.source:"",tags:p?p.tags.join(", "):""}});
+  go({mode:"edit",id:id||null,newId:null,draft:{title:p?p.title:"",body:p?p.body:"",source:p?p.source:"",tags:p?p.tags.join(", "):""}});
 }
 function grabDraft(){
   if($("#eB"))view.draft.body=$("#eB").value;
@@ -286,11 +301,14 @@ function grabDraft(){
   if($("#eG"))view.draft.tags=$("#eG").value;
   view.draft.title=$("#eT")?$("#eT").value:view.draft.title;
 }
+const pvHtml=()=>md(view.draft.body,draftImgs)||'<span class="tip">（本文なし）</span>';
+function updatePv(){const b=$("#pvBox");if(b)b.innerHTML=pvHtml()}
 function insertText(txt,wrap){
   grabDraft();const ta=$("#eB");if(!ta)return;
   const s=ta.selectionStart,e=ta.selectionEnd,v=ta.value,sel=v.slice(s,e);
   let ins=wrap?txt+sel+txt:txt+sel;
   ta.value=v.slice(0,s)+ins+v.slice(e);ta.focus();ta.selectionStart=ta.selectionEnd=s+ins.length;
+  view.draft.body=ta.value;updatePv();
 }
 function addImage(file){
   if(!file||!file.type.startsWith("image/"))return;
@@ -303,7 +321,19 @@ function addImage(file){
   };im.src=r.result};r.readAsDataURL(file);
 }
 
+let pvTimer;
+document.addEventListener("input",e=>{
+  if(e.target.id!=="eB")return;
+  clearTimeout(pvTimer);pvTimer=setTimeout(()=>{view.draft.body=e.target.value;updatePv()},200);
+});
 document.addEventListener("click",e=>{
+  const im=e.target.closest("#pvBox img[data-n]");
+  if(im){
+    grabDraft();
+    const next=[25,50,75,100].find(x=>x>+im.dataset.w)||25;
+    view.draft.body=resizeImage(view.draft.body,+im.dataset.n,next);
+    $("#eB").value=view.draft.body;updatePv();return;
+  }
   const t=e.target.closest("[data-go],[data-open],[data-tag],[data-edit],[data-del],[data-rev],[data-show],[data-ins],[data-act],#imgBtn,#pv,#eSave,#brand");if(!t)return;
   const d=t.dataset;
   if(t.id==="brand")return go({mode:"home",tag:null,q:""});
@@ -324,7 +354,6 @@ document.addEventListener("click",e=>{
   }
   if(d.ins!==undefined){const k=d.ins;insertText(k,k==="**"||k==="`");return}
   if(t.id==="imgBtn")return $("#imgFile").click();
-  if(t.id==="pv"){grabDraft();view.pv=!view.pv;return render()}
   if(t.id==="eSave"){
     grabDraft();
     const title=view.draft.title.trim(),body=view.draft.body;
@@ -340,7 +369,7 @@ document.addEventListener("click",e=>{
   if(d.act==="json")return run(async()=>{const all=[];for(const p of posts)all.push(await withData(p));dl("memory-blog-"+today()+".json",JSON.stringify(all,null,1),"application/json")});
   if(d.act==="logout")return logout();
   if(d.act==="md")return dl("memory-blog-"+today()+".md",[...posts].sort((a,b)=>b.created-a.created).map(p=>
-    `# ${p.title}\n\n${fmt(p.created)}${p.source?` / ${p.source}`:""}${p.tags.length?" / "+p.tags.map(x=>"#"+x).join(" "):""}\n\n${p.body.replace(/!\[[^\]]*\]\(img:[a-z0-9]+\)/g,"")}\n`).join("\n---\n\n"),"text/markdown");
+    `# ${p.title}\n\n${fmt(p.created)}${p.source?` / ${p.source}`:""}${p.tags.length?" / "+p.tags.map(x=>"#"+x).join(" "):""}\n\n${p.body.replace(/!\[[^\]]*\]\(img:[a-z0-9]+(?:\|\d+)?\)/g,"")}\n`).join("\n---\n\n"),"text/markdown");
   if(d.act==="imp")return $("#file").click();
   if(d.act==="rename"){const n=prompt("ブログ名",meta.name);if(n){meta.name=n.trim();const t2=prompt("ひとこと説明",meta.tagline);if(t2!==null)meta.tagline=t2.trim();saveMeta();render()}}
 });
