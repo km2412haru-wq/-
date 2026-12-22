@@ -47,8 +47,11 @@ main{max-width:720px;margin:0 auto;padding:48px 24px 80px}
 .back{color:var(--sub);font-size:14px;margin-bottom:28px}
 article h1{font:700 34px/1.5 var(--serif);margin:6px 0 14px;letter-spacing:.02em}
 .ameta{color:var(--sub);font-size:13.5px;padding-bottom:22px;border-bottom:1px solid var(--line);margin-bottom:34px}
-.body{font:18px/2.05 var(--serif)}
-.body p{margin:0 0 1.3em}
+.body{font:18px/1.8 var(--serif)}
+.body p{margin:0}
+.body p.g{margin-top:1.8em}
+.body p+ul,.body p+blockquote,.body p+pre{margin-top:1.3em}
+.body pre{margin:1.3em 0}
 .body h3{font:700 24px/1.6 var(--serif);margin:2em 0 .6em}
 .body h4,.body h5{font:700 20px/1.6 var(--serif);margin:1.8em 0 .5em}
 .body ul{padding-left:1.4em;margin:0 0 1.3em}
@@ -76,14 +79,14 @@ article h1{font:700 34px/1.5 var(--serif);margin:6px 0 14px;letter-spacing:.02em
 .rv .ans{text-align:left;margin-top:40px;padding-top:30px;border-top:1px solid var(--line)}
 /* editor */
 .ed input.t{width:100%;border:0;outline:0;background:none;font:700 34px/1.5 var(--serif);padding:6px 0}
-.ed textarea{width:100%;min-height:260px;border:0;outline:0;background:none;resize:vertical;font:17px/2 var(--serif);padding:18px 0}
+.ed textarea{width:100%;min-height:260px;border:0;outline:0;background:none;resize:vertical;font:17px/1.8 var(--serif);padding:18px 0}
 .ed .tools{display:flex;gap:6px;flex-wrap:wrap;padding:10px 0;border-bottom:1px solid var(--line);position:sticky;top:50px;background:var(--bg);z-index:2}
 .ed .meta input{width:100%;border:0;border-bottom:1px solid var(--line);outline:0;background:none;padding:8px 0;font-size:14.5px}
 .ed .meta{display:grid;gap:6px;margin:14px 0 20px}
 .tip{color:var(--sub);font-size:13px}
 [hidden]{display:none!important}
 .ed .tools .sp{flex:1}
-.wys{min-height:340px;outline:0;font:18px/2 var(--serif);padding:22px 0 30px;caret-color:var(--acc)}
+.wys{min-height:340px;outline:0;font:18px/1.8 var(--serif);padding:22px 0 30px;caret-color:var(--acc)}
 .wys.ph>p:first-child{position:relative}
 .wys.ph>p:first-child::before{content:attr(data-ph);position:absolute;left:0;top:0;color:var(--sub);opacity:.55;pointer-events:none;white-space:nowrap}
 .wys img{cursor:pointer;outline:3px solid transparent}
@@ -209,15 +212,24 @@ function md(src,imgs,edit){
   const inline=t=>t.replace(/`([^`]+)`/g,"<code>$1</code>").replace(/\*\*([^*]+)\*\*/g,"<b>$1</b>")
     .replace(IMG_RE,(_,a,u,w)=>{const src=u.startsWith("img:")?(imgs[u.slice(4)]||""):u;const pct=Math.min(100,Math.max(10,+w||100));return `<img alt="${a}" src="${esc(src)}" data-n="${imgN++}" data-w="${pct}"${edit?` data-ref="${u}" data-alt="${a}"`:""}${pct<100?` style="width:${pct}%"`:""}>`})
     .replace(/\[([^\]]+)\]\((https?:[^)\s]+)\)/g,'<a href="$2" target="_blank" rel="noopener">$1</a>');
-  const out=[];let list=false;
+  // 文章の行は詰めて並べる。文章と文章のあいだに空行があるときだけ、1行ぶん空ける
+  const out=[];let list=false,gap=false,prevP=false;
   for(const line of s.split("\n")){
-    let m;
+    let m,isP=false;
     if(list&&!/^\s*[-*] /.test(line)){out.push("</ul>");list=false}
+    if(!line.trim()){gap=true;continue}
     if(m=line.match(/^(#{1,3}) (.*)/))out.push(`<h${m[1].length+2}>${inline(m[2])}</h${m[1].length+2}>`);
     else if(m=line.match(/^\s*[-*] (.*)/)){if(!list){out.push("<ul>");list=true}out.push("<li>"+inline(m[1])+"</li>")}
     else if(m=line.match(/^&gt; ?(.*)/))out.push("<blockquote>"+inline(m[1])+"</blockquote>");
     else if(/^-{3,}\s*$/.test(line))out.push("<hr>");
-    else if(line.trim()!=="")out.push("<p>"+inline(line)+"</p>");
+    else if(/^\u0000\d+\u0000$/.test(line.trim()))out.push(line.trim());
+    else{
+      isP=true;
+      const g=gap&&prevP;
+      if(g&&edit)out.push("<p><br></p>");
+      out.push(`<p${g&&!edit?' class="g"':""}>${inline(line)}</p>`);
+    }
+    prevP=isP;gap=false;
   }
   if(list)out.push("</ul>");
   return out.join("\n").replace(/\u0000(\d+)\u0000/g,(_,i)=>blocks[i]);
@@ -386,24 +398,34 @@ function inl(n){
 const lines=n=>inl(n).split("\n").map(l=>l.replace(/\s+/g," ").trim()).filter(Boolean);
 const quoteLines=n=>hasBlock(n)?[...n.children].flatMap(quoteLines):lines(n);
 function htmlToMd(root){
-  const items=[],push=(s,list,first)=>{if(s)items.push({s,list,first})};
+  // 文章の行は、改行1つでつなぐ。空の行(Enterを2回)があるところだけ、空行を入れる
+  const items=[];let gap=false;
+  const push=(s,kind,first)=>{if(!s)return;items.push({s,kind,first,gap});gap=false};
   const walk=n=>{
-    if(n.nodeType===3){push(inl(n).trim());return}
+    if(n.nodeType===3){push(inl(n).trim(),"p");return}
     if(n.nodeType!==1)return;
     const t=n.tagName;
     if(/^H[1-6]$/.test(t)){
       const lv=Math.min(3,Math.max(1,+t[1]-2)),s=inl(n).replace(/\s+/g," ").trim();
-      push(s&&"#".repeat(lv)+" "+s);return;
+      push(s&&"#".repeat(lv)+" "+s,"blk");return;
     }
-    if(t==="UL"||t==="OL"){let first=true;[...n.children].forEach(li=>{const s=inl(li).replace(/\s+/g," ").trim();if(s){push("- "+s,true,first);first=false}});return}
-    if(t==="BLOCKQUOTE"){quoteLines(n).forEach(l=>push("> "+l));return}
-    if(t==="PRE"){push("```\n"+n.textContent.replace(/\u200b/g,"").replace(/^\n+|\n+$/g,"")+"\n```");return}
-    if(t==="HR"){push("---");return}
+    if(t==="UL"||t==="OL"){let first=true;[...n.children].forEach(li=>{const s=inl(li).replace(/\s+/g," ").trim();if(s){push("- "+s,"list",first);first=false}});return}
+    if(t==="BLOCKQUOTE"){quoteLines(n).forEach(l=>push("> "+l,"blk"));return}
+    if(t==="PRE"){push("```\n"+n.textContent.replace(/\u200b/g,"").replace(/^\n+|\n+$/g,"")+"\n```","blk");return}
+    if(t==="HR"){push("---","blk");return}
     if(hasBlock(n)){[...n.childNodes].forEach(walk);return}
-    lines(n).forEach(l=>push(l));
+    const ls=lines(n);
+    if(!ls.length){if(items.length)gap=true;return}   // 空の行
+    ls.forEach(l=>push(l,"p"));
   };
   [...root.childNodes].forEach(walk);
-  return items.map((it,i)=>(i?(it.list&&items[i-1].list&&!it.first?"\n":"\n\n"):"")+it.s).join("");
+  return items.map((it,i)=>{
+    if(!i)return it.s;
+    const prev=items[i-1];
+    if(it.kind==="p"&&prev.kind==="p")return (it.gap?"\n\n":"\n")+it.s;
+    if(it.kind==="list"&&prev.kind==="list"&&!it.first)return "\n"+it.s;
+    return "\n\n"+it.s;
+  }).join("");
 }
 // 見たまま編集に直しても、見た目が変わらないか(今の表示処理を物差しにして調べる)
 // 見た目が同じか。行末や行間の空白は画面では見えないので無視し、コードの中だけは厳しく見る
