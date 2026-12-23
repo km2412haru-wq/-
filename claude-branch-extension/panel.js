@@ -3,7 +3,7 @@ const el = (tag, cls, text) => { const e = document.createElement(tag); if (cls)
 const btn = (text, fn, cls) => { const b = el('button', cls, text); b.type = 'button'; b.onclick = fn; return b }
 const uid = () => Date.now().toString(36) + Math.random().toString(36).slice(2, 6)
 
-let tabId, path = null, main = []       // いま開いている claude.ai の会話
+let tabId, path = null, note = '', main = []       // いま開いている claude.ai の会話
 let chat = { branches: {}, current: null }
 const busy = {}, errors = {}
 const tell = m => chrome.tabs.sendMessage(tabId, m)
@@ -30,6 +30,7 @@ async function poll() {
       path = r.path
     }
     main = r.messages
+    note = r.note
     if (changed) render()
     if (r.pending) newBranch(r.pending.term, null, r.pending.at)
   } catch (e) {
@@ -337,6 +338,7 @@ function renderGraph() {
 }
 function render() {
   $('notice').textContent = `本筋から読み取った発言: あなた ${main.filter(m => m.role === 'user').length}件・Claude ${main.filter(m => m.role === 'assistant').length}件`
+  if (!main.some(m => m.role === 'assistant')) $('notice').textContent += `(診断: ${note})`
   renderGraph(); renderHead(); renderLog()
   $('send').disabled = !current() || !!busy[chat.current]
 }

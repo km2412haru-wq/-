@@ -64,33 +64,61 @@
   const SKIP = 'button, [role="button"], input, textarea, select, nav, svg, style, script, [contenteditable="true"], [aria-hidden="true"], .sr-only'
   const after = (a, b) => !!(a.compareDocumentPosition(b) & Node.DOCUMENT_POSITION_FOLLOWING)
 
+  let note = ''
+  const composer = () => [...document.querySelectorAll('div.ProseMirror[contenteditable="true"], div[contenteditable="true"]')].at(-1)
+
+  /** 発言と入力欄の両方を含む、いちばん内側の枠(会話の列)。横の一覧などは入らない */
+  function column(users, box) {
+    let e = users[0]?.parentElement
+    while (e && box && !e.contains(box)) e = e.parentElement
+    return (box && e) || users[0]?.closest('main') || document.querySelector('main') || document.body
+  }
+  /** 画面に出ていない文字か。display:contents の要素は箱が無いだけなので表示扱い */
+  const hidden = p => !!p.checkVisibility && !p.checkVisibility() && getComputedStyle(p).display !== 'contents'
+
   /*
    * 画面の発言を上から順に返す。
    * Claude の返事は見た目の目印(class)が変わりやすいので探さず、
    * 「自分の発言から次の自分の発言(または入力欄)までの文章」を返事とみなす。
    */
   function read() {
-    const main = document.querySelector('main') || document.body
     const users = [...document.querySelectorAll(USER)].filter(n => !n.parentElement.closest(USER))
-    const box = document.querySelector('div.ProseMirror[contenteditable="true"], div[contenteditable="true"]')
+    const box = composer()
+    const root = column(users, box)
     const replies = users.map(() => ({ role: 'assistant', text: '', el: null, block: null }))
-    const walker = document.createTreeWalker(main, NodeFilter.SHOW_TEXT)
+    const walker = document.createTreeWalker(root, NodeFilter.SHOW_TEXT)
+    const skipped = { 部品: 0, 非表示: 0, 本文: 0 }
     let i = -1
     for (let node = walker.nextNode(); node; node = walker.nextNode()) {
       while (users[i + 1] && (users[i + 1].contains(node) || after(users[i + 1], node))) i++
       const p = node.parentElement
       if (i < 0 || users[i].contains(node) || !node.textContent.trim()) continue
-      if (box && after(box, node)) break
-      if (p.closest(SKIP) || (p.checkVisibility && !p.checkVisibility())) continue
+      if (box && box.contains(node)) continue
+      // 入力欄より後ろは注意書きなので読まない(入力欄が発言より後ろにある場合のみ)
+      if (box && after(users[i], box) && after(box, node)) break
+      // 会話全体を包んでいる要素は、部品の目印が付いていても除かない
+      const part = p.closest(SKIP)
+      if (part && !part.contains(users[i])) { skipped.部品++; continue }
+      if (hidden(p)) { skipped.非表示++; continue }
+      skipped.本文++
       const reply = replies[i], block = p.closest('p, li, tr, pre, h1, h2, h3, h4, h5, h6, blockquote, div')
       if (reply.el && block !== reply.block) reply.text += '\n'
       reply.el ||= p
       reply.block = block
       reply.text += node.textContent
     }
-    return users.flatMap((el, n) => [{ role: 'user', text: el.innerText.trim(), el }, replies[n]])
-      .map(m => ({ role: m.role, text: m.text.trim(), el: m.el }))
-      .filter(m => m.text)
+    let list = users.flatMap((el, n) => [{ role: 'user', text: el.innerText.trim(), el }, replies[n]])
+    // 返事が1件も取れない時は、会話の列に表示されている文章をまるごと渡す
+    if (users.length && !replies.some(r => r.text.trim())) {
+      const draft = box?.innerText.trim()
+      const whole = (draft ? root.innerText.replace(draft, '') : root.innerText).trim()
+      if (whole.length > users.reduce((n, u) => n + u.innerText.trim().length, 0) + 40) {
+        list.push({ role: 'assistant', text: '(画面全体の文章)\n' + whole.slice(-30000), el: users.at(-1) })
+      }
+    }
+    // 読めなかった時の手がかり(件数だけで、文章は含まない)
+    note = `発言${users.length} 入力欄${box ? 'あり' : 'なし'} 枠${root.tagName} 本文${skipped.本文} 部品${skipped.部品} 非表示${skipped.非表示}`
+    return list.map(m => ({ role: m.role, text: m.text.trim(), el: m.el })).filter(m => m.text)
   }
 
   document.addEventListener('selectionchange', () => {
@@ -128,7 +156,7 @@
   chrome.runtime.onMessage.addListener((m, sender, reply) => {
     if (sender.id !== chrome.runtime.id) return
     if (m.type === 'read') {
-      reply({ path: location.pathname, messages: read().map(({ role, text }) => ({ role, text })), pending })
+      reply({ path: location.pathname, messages: read().map(({ role, text }) => ({ role, text })), note, pending })
       pending = null
     } else if (m.type === 'layout') { layout(m.mode); reply(true) }
     else if (m.type === 'insert') reply(insert(m.text))
