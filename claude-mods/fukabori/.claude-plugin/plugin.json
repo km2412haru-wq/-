@@ -1,0 +1,1 @@
+{ "name": "fukabori", "version": "0.1.0", "description": "会話の本筋を汚さずに、言葉を枝分かれで深掘りするパネル", "types": "./types/index.d.ts" }
