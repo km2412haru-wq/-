@@ -1,0 +1,19 @@
+<!DOCTYPE html>
+<html lang="ja"><head><meta charset="utf-8"><title>枝分かれ深掘り 設定</title>
+<style>body{font:15px/1.8 sans-serif;max-width:36em;margin:2em auto;padding:0 1em;color-scheme:light dark}input,select,button{font:inherit;padding:6px 10px;width:100%;box-sizing:border-box;margin:4px 0 16px}</style></head>
+<body>
+<h1>枝分かれ深掘り 設定</h1>
+<p>枝の会話は Claude API を使います。料金は claude.ai のプランとは別に、使った分だけかかります。</p>
+<label for="key">API キー(<a href="https://platform.claude.com/settings/keys" target="_blank" rel="noopener">ここで作れます</a>)</label>
+<input id="key" type="password" autocomplete="off" placeholder="sk-ant-...">
+<label for="model">モデル(料金は100万トークンあたり 入力 / 出力)</label>
+<select id="model">
+  <option value="claude-opus-5-6">Opus 5.6 — $4 / $20(標準)</option>
+  <option value="claude-sonnet-5-6">Sonnet 5.6 — $2 / $10</option>
+  <option value="claude-haiku-5-5">Haiku 5.5 — $0.10 / $0.50(いちばん安い)</option>
+</select>
+<button id="save" type="button">保存</button>
+<p id="msg" role="status"></p>
+<p>キーはこのパソコンのブラウザ内にだけ保存します。人に渡さないでください。</p>
+<script src="options.js"></script>
+</body></html>

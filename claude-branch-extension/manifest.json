@@ -1,0 +1,13 @@
+{
+  "manifest_version": 3,
+  "name": "Claude 枝分かれ深掘り",
+  "version": "0.1.0",
+  "description": "claude.ai の会話の横で、本筋に影響を与えずに言葉を枝分かれで深掘りする",
+  "permissions": ["storage"],
+  "host_permissions": ["https://api.anthropic.com/*"],
+  "background": { "service_worker": "background.js" },
+  "options_page": "options.html",
+  "action": { "default_title": "設定を開く" },
+  "content_scripts": [{ "matches": ["https://claude.ai/*"], "js": ["content.js"], "run_at": "document_idle" }],
+  "web_accessible_resources": [{ "resources": ["panel.html"], "matches": ["https://claude.ai/*"] }]
+}

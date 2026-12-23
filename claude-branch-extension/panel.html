@@ -1,0 +1,28 @@
+<!DOCTYPE html>
+<html lang="ja"><head><meta charset="utf-8"><title>枝分かれ深掘り</title><link rel="stylesheet" href="panel.css"></head>
+<body>
+<header>
+  <strong id="title">枝分かれ深掘り</strong>
+  <button id="back" class="primary" type="button" hidden>本筋に戻る</button>
+  <button id="settings" type="button">設定</button>
+  <button id="close" type="button">閉じる</button>
+</header>
+<div id="notice" role="status"></div>
+<div id="wrap">
+  <nav id="map" aria-label="分岐の図"><div id="graph"></div></nav>
+  <section id="talk">
+    <form id="manual"><input id="term" placeholder="言葉を入れて本筋から枝を作る" aria-label="深掘りする言葉"><button>深掘り</button></form>
+    <div id="head"></div>
+    <div id="log"></div>
+    <div id="pick" hidden><button type="button">⑂ この言葉で枝を作る</button></div>
+    <form id="ask">
+      <div class="line"><textarea id="input" placeholder="この枝で続けて聞く(Ctrl / ⌘ + Enter)" aria-label="枝への入力"></textarea><button id="send" class="primary">送る</button></div>
+      <label><input type="checkbox" id="web" checked> Web検索を使う</label>
+      <span id="usage"></span>
+    </form>
+  </section>
+</div>
+<script src="vendor/marked.min.js"></script>
+<script src="vendor/purify.min.js"></script>
+<script src="panel.js"></script>
+</body></html>
