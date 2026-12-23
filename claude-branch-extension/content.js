@@ -9,7 +9,6 @@
     #pick{display:none}
     iframe{position:fixed;z-index:2147483647;top:0;right:0;height:100vh;width:420px;max-width:100vw;border:0;border-left:3px solid #0f7a5a;display:none;background:#fff}
     iframe.open{display:block}
-    iframe.lead{width:100vw!important;border-left:0}
     #grip{display:none;position:fixed;z-index:2147483647;top:0;height:100vh;width:12px;cursor:col-resize;touch-action:none}
     #grip::after{content:'';position:absolute;left:3px;top:calc(50% - 28px);width:6px;height:56px;border-radius:3px;background:#0f7a5a}
     #grip:hover,#grip:focus-visible{background:#0f7a5a55;outline:0}
@@ -17,6 +16,7 @@
   const frame = document.createElement('iframe')
   frame.src = chrome.runtime.getURL('panel.html')
   frame.title = '枝分かれ深掘り'
+  frame.allow = 'clipboard-write'
   root.insertBefore(frame, root.getElementById('grip'))  // つまみがパネルより手前になる順番
   document.documentElement.append(host)
   const toggle = root.getElementById('toggle'), pick = root.getElementById('pick')
@@ -56,7 +56,6 @@
   function layout(mode) {
     shown = mode
     frame.classList.toggle('open', mode !== 'closed')
-    frame.classList.toggle('lead', mode === 'lead')
     toggle.style.display = mode === 'closed' ? '' : 'none'
     fit()
   }
@@ -111,7 +110,7 @@
       pending = { term: text, at }
       pick.style.display = 'none'
       getSelection().removeAllRanges()
-      layout(frame.classList.contains('lead') ? 'lead' : 'side')
+      layout('side')
     }
   })
   pick.onpointerdown = e => e.preventDefault()
@@ -121,10 +120,34 @@
     if (m.type === 'read') {
       reply({ path: location.pathname, messages: read().map(({ role, text }) => ({ role, text })), pending })
       pending = null
-    } else if (m.type === 'layout') { if (!m.keep || frame.classList.contains('open')) layout(m.mode); reply(true) }
+    } else if (m.type === 'layout') { layout(m.mode); reply(true) }
+    else if (m.type === 'go' && m.path.startsWith('/')) {
+      // 移動先でもパネルを開き、主役にする時は入力欄に引き継ぎ文を入れる
+      sessionStorage.setItem('branch-go', JSON.stringify({ insert: m.insert || '' }))
+      reply(true)
+      location.assign(location.origin + m.path)
+    }
     else if (m.type === 'scroll') {
       read()[m.at]?.el.scrollIntoView({ block: 'start', behavior: 'smooth' })
       reply(true)
     }
   })
+
+  /* 移動してきた直後の処理。引き継ぎ文は入力欄に入れるだけで、送信はしない */
+  const go = JSON.parse(sessionStorage.getItem('branch-go') || 'null')
+  if (go) {
+    sessionStorage.removeItem('branch-go')
+    layout('side')
+    let tries = 0
+    const insert = () => {
+      if (!go.insert) return
+      const box = document.querySelector('div.ProseMirror[contenteditable="true"], div[contenteditable="true"]')
+      if (!box) { if (++tries < 40) setTimeout(insert, 300); return }
+      box.focus()
+      getSelection().selectAllChildren(box)
+      getSelection().collapseToEnd()
+      document.execCommand('insertText', false, go.insert)
+    }
+    setTimeout(insert, 500)
+  }
 })()
