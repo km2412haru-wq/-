@@ -1,0 +1,438 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>枝分かれチャット</title>
+<meta name="claude:search" content="本筋の会話を保ったまま、気になった言葉を枝で深掘りできるAIチャット。分岐の図から移動でき、枝を主役にして話を続けることもできる。枝の中身は本筋に混ざらず、Web検索にも対応。分岐チャット、ブランチ会話のような道具。">
+<link href="https://fonts.googleapis.com/css2?family=Zen+Kaku+Gothic+New:wght@400;700&display=swap" rel="stylesheet">
+<style>
+/* 左=図 中央=いまの会話 右=横で見る枝。緑=枝 */
+:root{--bg:#f4f6f5;--panel:#fff;--ink:#1c2422;--sub:#5d6b67;--line:#d8dedc;--me:#e8edeb;--branch:#0f7a5a;--tint:#e3f3ec;--trunk:#56655f;
+--body:"Zen Kaku Gothic New","Hiragino Sans","Yu Gothic",sans-serif}
+@media (prefers-color-scheme:dark){:root:not([data-theme="light"]){color-scheme:dark;--bg:#121716;--panel:#1a2120;--ink:#e6ecea;--sub:#93a29d;--line:#2d3836;--me:#27312f;--branch:#4cc79e;--tint:#173229;--trunk:#a5b3ae}}
+:root[data-theme="dark"]{color-scheme:dark;--bg:#121716;--panel:#1a2120;--ink:#e6ecea;--sub:#93a29d;--line:#2d3836;--me:#27312f;--branch:#4cc79e;--tint:#173229;--trunk:#a5b3ae}
+*{box-sizing:border-box}
+html,body{height:100%;margin:0}
+body{background:var(--bg);color:var(--ink);font:15px/1.75 var(--body);display:flex;flex-direction:column}
+button,textarea,input{font:inherit;color:inherit}
+button{cursor:pointer;background:var(--panel);border:1px solid var(--line);border-radius:8px;padding:4px 12px}
+button:disabled{opacity:.5;cursor:default}
+[hidden]{display:none!important}
+:focus-visible{outline:2px solid var(--branch);outline-offset:2px}
+header{display:flex;gap:8px;align-items:center;padding:8px 14px;border-bottom:1px solid var(--line);background:var(--panel)}
+header h1{font-size:16px;margin:0;white-space:nowrap}
+#status{color:var(--sub);font-size:12px;margin-right:auto;min-width:0}
+main{flex:1;min-height:0;display:grid;grid-template-columns:250px minmax(0,1.3fr) minmax(0,1fr)}
+.col{display:flex;flex-direction:column;min-height:0;min-width:0}
+#map{border-right:1px solid var(--line);background:var(--panel)}
+#map h2{font-size:13px;margin:0;padding:8px 12px;border-bottom:1px solid var(--line)}
+#graph{flex:1;overflow:auto;padding:6px}
+#graph g{cursor:pointer}
+#graph g:hover rect,#graph g:focus-visible rect{fill:var(--tint)}
+#graph text{fill:var(--ink);font-size:12px}
+#side{border-left:3px solid var(--branch);background:var(--panel)}
+.log{flex:1;overflow-y:auto;padding:16px}
+.msg{max-width:42em;margin:0 0 14px;overflow-wrap:anywhere}
+.msg.user{margin-left:auto;background:var(--me);border-radius:12px;padding:8px 14px;width:fit-content;white-space:pre-wrap}
+.msg p{margin:0 0 .6em}.msg pre{overflow-x:auto;background:var(--me);padding:8px;border-radius:8px}
+.msg table{display:block;overflow-x:auto;border-collapse:collapse}.msg td,.msg th{border:1px solid var(--line);padding:2px 8px}
+.msg a{color:var(--branch)}
+.sources{font-size:12px;color:var(--sub);margin:4px 0 0;padding-left:1.2em}
+.chips{display:flex;flex-wrap:wrap;gap:6px;margin-top:4px}
+.chip{font-size:12px;border-color:var(--branch);color:var(--branch);border-radius:99px;padding:1px 10px}
+.chip[aria-current="true"]{background:var(--branch);color:var(--panel)}
+.empty{color:var(--sub);max-width:34em}
+details{margin:0 0 16px;border:1px dashed var(--line);border-radius:10px;padding:6px 12px;color:var(--sub)}
+.bar{padding:8px 16px;border-bottom:1px solid var(--line)}
+#lead{background:var(--tint);border-bottom:2px solid var(--branch)}
+.row{display:flex;gap:8px;flex-wrap:wrap;align-items:center;font-size:13px}
+.crumb{font-size:12px;color:var(--sub)}
+form.ask{padding:8px 16px 10px;border-top:1px solid var(--line)}
+form.ask .line{display:flex;gap:8px;align-items:flex-end}
+form.ask textarea{flex:1;min-width:0;resize:none;height:64px;background:var(--panel);border:1px solid var(--line);border-radius:10px;padding:8px 10px}
+form.ask label{font-size:12px;color:var(--sub);display:inline-flex;gap:4px;align-items:center}
+.send{background:var(--branch);border-color:var(--branch);color:var(--panel);font-weight:700}
+#manual{display:flex;gap:6px;margin-top:8px}
+#manual input{flex:1;min-width:0;border:1px solid var(--line);border-radius:8px;padding:4px 10px;background:var(--bg)}
+#pop{position:fixed;z-index:6;background:var(--branch);color:var(--panel);border-color:var(--branch);font-weight:700;box-shadow:0 4px 14px #0004}
+.narrow,#close{display:none}
+@media (max-width:1080px){
+ main{grid-template-columns:minmax(0,1.3fr) minmax(0,1fr)}
+ #map{position:fixed;z-index:5;left:0;top:0;bottom:0;width:min(300px,85vw);box-shadow:6px 0 24px #0004;display:none}
+ body.map #map{display:flex}
+ #mapbtn{display:inline-block}
+}
+@media (max-width:760px){
+ main{grid-template-columns:minmax(0,1fr)}
+ #side{position:fixed;inset:0;top:18%;border-left:0;border-top:3px solid var(--branch);border-radius:14px 14px 0 0;box-shadow:0 -6px 24px #0004;display:none;z-index:4}
+ body.side #side{display:flex}
+ #sidebtn,#close{display:inline-block}
+ header h1{display:none}
+}
+</style>
+</head>
+<body>
+<header>
+  <h1>枝分かれチャット</h1>
+  <span id="status"></span>
+  <button class="narrow" id="mapbtn" type="button">図</button>
+  <button class="narrow" id="sidebtn" type="button">枝</button>
+  <button id="reset" type="button">全部消す</button>
+</header>
+<main>
+  <nav class="col" id="map" aria-label="分岐の図"><h2>本筋と枝の流れ</h2><div id="graph"></div></nav>
+  <section class="col" aria-label="いまの会話">
+    <div class="bar" id="lead" hidden></div>
+    <div class="log" id="mlog"></div>
+    <form class="ask" id="mform">
+      <div class="line"><textarea id="min" aria-label="いまの会話への入力"></textarea><button class="send" id="msend">送る</button></div>
+      <label><input type="checkbox" id="mweb"> Web検索を使う</label>
+    </form>
+  </section>
+  <aside class="col" id="side" aria-label="横で見る枝">
+    <div class="bar">
+      <div class="row" style="justify-content:space-between"><strong id="stitle">枝</strong><button id="close" type="button">閉じる</button></div>
+      <div class="crumb" id="crumb"></div>
+      <div class="row" id="bactions"></div>
+      <form id="manual"><input id="term" placeholder="言葉を入れて枝を作る" aria-label="深掘りする言葉"><button>深掘り</button></form>
+    </div>
+    <div class="log" id="blog"></div>
+    <form class="ask" id="bform">
+      <div class="line"><textarea id="bin" placeholder="この枝で続けて聞く" aria-label="枝への入力"></textarea><button class="send" id="bsend">送る</button></div>
+      <label><input type="checkbox" id="bweb" checked> Web検索を使う</label>
+    </form>
+  </aside>
+</main>
+<button id="pop" type="button" hidden>枝で深掘り</button>
+<script src="https://cdn.jsdelivr.net/npm/marked@12.0.2/marked.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/dompurify@3.5.0/dist/purify.min.js"></script>
+<script>
+const $=id=>document.getElementById(id);
+const KEY='branch-chat-v1', VIEW='branch-chat-view';
+let threads={main:{id:'main',parent:null,messages:[]}};
+let focus='main';   /* 中央で話している会話(主役) */
+let active=null;    /* 右で見ている枝 */
+let sample=null, col=null, ready=false, canSearch=false;
+const busy={}, errors={}, saving={}, drafts={};
+const uid=()=>Date.now().toString(36)+Math.random().toString(36).slice(2,6);
+const el=(tag,cls,text)=>{const e=document.createElement(tag);if(cls)e.className=cls;if(text!=null)e.textContent=text;return e};
+const btn=(text,fn,cls)=>{const b=el('button',cls,text);b.type='button';b.onclick=fn;return b};
+const branches=()=>Object.values(threads).filter(t=>t.id!=='main').sort((a,b)=>a.created-b.created);
+const kidsOf=id=>branches().filter(b=>b.parent===id);
+const path=b=>b&&b.id!=='main'&&threads[b.parent]?[...path(threads[b.parent]),b]:[];
+const name=t=>t.id==='main'?'本筋':'枝「'+t.term+'」';
+
+/* 保存: 見ている本人だけの領域。使えなければこのブラウザ内 */
+function store(){try{localStorage.setItem(KEY,JSON.stringify(threads))}catch(e){}}
+function save(id){
+  const t=threads[id];store();
+  if(!col||!t)return;
+  saving[id]=(saving[id]||Promise.resolve()).then(()=>threads[id]&&col.doc(id).set(JSON.parse(JSON.stringify(t))))
+    .catch(()=>{$('status').textContent='保存できませんでした（会話が長すぎる可能性があります）'});
+}
+function md(node,text){
+  if(window.marked&&window.DOMPurify){
+    node.innerHTML=DOMPurify.sanitize(marked.parse(text),{FORBID_TAGS:['style','form','input','button','img'],FORBID_ATTR:['style','id','class']});
+    node.querySelectorAll('a').forEach(a=>{a.target='_blank';a.rel='noopener'});
+  }else{node.style.whiteSpace='pre-wrap';node.textContent=text}
+}
+function message(id,i){
+  const m=threads[id].messages[i];
+  const wrap=el('div','msg '+m.role);wrap.dataset.thread=id;wrap.dataset.index=i;
+  if(m.role==='user')wrap.textContent=m.content;else md(wrap,m.content);
+  const src=(m.sources||[]).filter(s=>/^https?:\/\//.test(s.url));
+  if(src.length){
+    const ul=el('ul','sources');
+    src.forEach(s=>{const li=el('li'),a=el('a',null,s.title||s.url);a.href=s.url;a.target='_blank';a.rel='noopener';li.append(a);ul.append(li)});
+    wrap.append(ul);
+  }
+  const kids=kidsOf(id).filter(b=>b.index===i);
+  if(kids.length){const c=el('div','chips');kids.forEach(k=>c.append(chip(k)));wrap.append(c)}
+  return wrap;
+}
+function chip(b){
+  const c=btn('⑂ '+b.term,()=>b.id===focus?null:openSide(b.id),'chip');
+  c.setAttribute('aria-current',String(b.id===active||b.id===focus));return c;
+}
+function renderLog(box,id){
+  const stick=box.scrollHeight-box.scrollTop-box.clientHeight<60;
+  const wasOpen=box.querySelector('details')?.open;
+  box.replaceChildren();
+  const t=threads[id];
+  if(!t){box.append(el('p','empty','返事の中の気になる言葉を選んで「枝で深掘り」を押すと、ここに別の会話が開きます。ここで何を話しても本筋には伝わりません。'));return}
+  if(id==='main'&&!t.messages.length)box.append(el('p','empty','まずここで本題を話してください。例：「コーヒーの淹れ方を教えて」。返事の「抽出」などを選ぶと、枝が開きます。普段のClaudeで話していた内容の続きは、貼り付けて始められます。'));
+  /* 主役の枝では、分かれるまでの話を畳んで出す */
+  if(id!=='main'&&box.id==='mlog'){
+    const d=el('details');d.open=!!wasOpen;d.append(el('summary',null,'分かれるまでの話'));
+    lineage(t).forEach(([tid,i])=>d.append(message(tid,i)));box.append(d);
+  }
+  t.messages.forEach((m,i)=>box.append(message(id,i)));
+  if(busy[id]){const w=el('div','msg assistant');md(w,busy[id].text||'考え中…');box.append(w)}
+  const unanswered=ready&&sample&&!busy[id]&&t.messages.at(-1)?.role==='user';
+  if(errors[id]||unanswered){
+    const w=el('div','msg empty',(errors[id]||'まだ返事がありません。')+' ');
+    w.append(btn('もう一度',()=>reply(id)));box.append(w);
+  }
+  if(stick)box.scrollTop=box.scrollHeight;
+}
+function actions(b,lead){
+  const out=[];
+  if(lead)out.push(btn('本筋に戻る',()=>go('main'),'send'));
+  else out.push(btn('この枝を主役にする',()=>go(b.id),'send'));
+  if(lead&&b.parent!=='main')out.push(btn('ひとつ前の枝へ',()=>go(b.parent)));
+  const s=btn('要点を持ち帰る',()=>bringBack(b,s,true)), r=btn('直近の答えを持ち帰る',()=>bringBack(b,r,false));
+  const answered=b.messages.some(m=>m.role==='assistant');
+  s.disabled=!sample||!!busy[b.id]||!answered;r.disabled=!answered;
+  const del=btn('この枝を消す',()=>confirmTwice(del,()=>remove(b.id)));
+  out.push(s,r,del);return out;
+}
+
+/* 分岐の図: 1行に1発言。右にずれるほど深い枝 */
+function graphRows(){
+  const rows=[];
+  const walk=(t,depth,from)=>{
+    const points=[];
+    t.messages.forEach((m,i)=>{if(m.role==='user'&&!(t.id!=='main'&&i===0))points.push(i)});
+    const head={t,depth,index:t.id==='main'?(points.shift()??0):0,from};
+    head.label=t.id==='main'?(t.messages[head.index]?.content||'本筋'):t.term;
+    const own=[head,...points.map(i=>({t,depth,index:i,label:t.messages[i].content}))];
+    own.forEach((row,n)=>{
+      if(n)row.from=own[n-1];
+      rows.push(row);
+      const end=n+1<own.length?own[n+1].index:Infinity, start=n?row.index:0;
+      kidsOf(t.id).filter(b=>b.index>=start&&b.index<end).forEach(b=>walk(b,depth+1,row));
+    });
+  };
+  walk(threads.main,0,null);return rows;
+}
+function renderGraph(){
+  const NS='http://www.w3.org/2000/svg';
+  const s=(tag,attr)=>{const e=document.createElementNS(NS,tag);for(const k in attr)e.setAttribute(k,attr[k]);return e};
+  const rows=graphRows(), H=30, X=d=>12+d*18;
+  rows.forEach((r,n)=>{r.x=X(r.depth);r.y=n*H+H/2});
+  const width=Math.max(230,...rows.map(r=>r.x+190));
+  const svg=s('svg',{width,height:rows.length*H+4,role:'group','aria-label':'分岐の図'});
+  rows.forEach(r=>{
+    if(!r.from)return;
+    const a=r.from, color=r.depth?'var(--branch)':'var(--trunk)';
+    /* 分かれ目は曲線、同じ会話の中は縦線 */
+    const d=a.depth===r.depth?`M${a.x} ${a.y}V${r.y}`:`M${a.x} ${a.y}C${a.x} ${r.y} ${a.x} ${r.y} ${r.x} ${r.y}`;
+    svg.append(s('path',{d,fill:'none',stroke:color,'stroke-width':2}));
+  });
+  const here=rows.filter(r=>r.t.id===focus).at(-1);
+  rows.forEach(r=>{
+    const isHere=r===here, label=r.label.replace(/\s+/g,' ');
+    const g=s('g',{tabindex:0,role:'button','aria-label':name(r.t)+' '+label+(isHere?' いまここ':''),'data-thread':r.t.id});
+    g.append(s('rect',{x:0,y:r.y-H/2+1,width,height:H-2,rx:6,fill:isHere?'var(--tint)':'transparent'}));
+    g.append(s('circle',{cx:r.x,cy:r.y,r:isHere?7:5,fill:isHere?(r.depth?'var(--branch)':'var(--trunk)'):'var(--panel)',stroke:r.depth?'var(--branch)':'var(--trunk)','stroke-width':2}));
+    const text=s('text',{x:r.x+12,y:r.y+4});
+    text.textContent=(isHere?'◀いまここ ':'')+label.slice(0,14)+(label.length>14?'…':'');
+    if(isHere||r.t.id===active)text.setAttribute('font-weight','700');
+    g.append(text);
+    const move=()=>{go(r.t.id);document.body.classList.remove('map');$('mlog').querySelector(`:scope > .msg[data-thread="${r.t.id}"][data-index="${r.index}"]`)?.scrollIntoView({block:'start'})};
+    g.addEventListener('click',move);
+    g.addEventListener('keydown',e=>{if(e.key==='Enter'||e.key===' '){e.preventDefault();move()}});
+    svg.append(g);
+  });
+  $('graph').replaceChildren(svg);
+}
+function render(){
+  if(!threads[focus])focus='main';
+  if(!threads[active]||active===focus||active==='main')active=null;
+  renderLog($('mlog'),focus);renderLog($('blog'),active);renderGraph();
+  const f=threads[focus], b=threads[active];
+  $('lead').hidden=focus==='main';
+  if(focus!=='main'){
+    const r=el('div','row');r.append(...actions(f,true));
+    $('lead').replaceChildren(el('strong',null,'★ '+name(f)+'が主役'),el('div','crumb','本筋'+path(f).map(x=>' › '+x.term).join('')),r);
+  }
+  $('min').placeholder=focus==='main'?'本筋の話（Ctrl / ⌘ + Enter で送信）':'この枝の話を続ける（本筋には伝わりません）';
+  $('stitle').textContent=b?name(b):'枝';
+  $('crumb').textContent=b?'本筋'+path(b).map(x=>' › '+x.term).join(''):'';
+  $('bactions').replaceChildren(...(b?actions(b,false):[]));
+  const others=branches().filter(x=>x.id!==focus&&x.id!==active);
+  if(!b&&others.length){const c=el('div','chips');others.forEach(k=>c.append(chip(k)));$('blog').append(c)}
+  $('msend').disabled=!ready||!sample||!!busy[focus];
+  $('bsend').disabled=!ready||!sample||!b||!!busy[active];
+  $('manual').querySelector('button').disabled=!ready||!sample;
+}
+function saveView(){try{localStorage.setItem(VIEW,JSON.stringify({focus,active}))}catch(e){}}
+/* 主役を切り替える。下書きは会話ごとに残す */
+function go(id){
+  if(!threads[id])return;
+  if(id!==focus){drafts[focus]=$('min').value;focus=id;$('min').value=drafts[id]||'';$('mweb').checked=id!=='main'}
+  document.body.classList.remove('side');saveView();render();$('mlog').scrollTop=$('mlog').scrollHeight;
+}
+function openSide(id){
+  if(id!==active){drafts['side:'+active]=$('bin').value;$('bin').value=drafts['side:'+id]||''}
+  active=id;document.body.classList.add('side');saveView();render();$('blog').scrollTop=$('blog').scrollHeight;
+}
+
+/* AIに渡すのは、分かれた地点までの親の会話と、その枝自身だけ。ほかの枝は一切渡さない */
+function lineage(t){
+  if(t.id==='main'||!threads[t.parent])return [];
+  const p=threads[t.parent];
+  return [...lineage(p),...p.messages.slice(0,t.index+1).map((m,i)=>[p.id,i])];
+}
+function buildInput(t){
+  const msgs=t.messages.map(m=>({role:m.role,content:m.content}));
+  let head;
+  if(t.id==='main')head='あなたは親切な会話相手です。相手の言語で、簡潔に答えてください。';
+  else{
+    const log=lineage(t).map(([id,i])=>threads[id].messages[i]).map(m=>(m.role==='user'?'ユーザー: ':'AI: ')+m.content).join('\n\n').slice(-24000);
+    head='これは本筋の会話から分かれた「枝」です。言葉「'+t.term+'」を深掘りします。下の会話は分かれるまでの文脈です。この言葉についての話に相手の言語で簡潔に答えてください。\n<文脈>\n'+log+'\n</文脈>';
+  }
+  /* 長すぎる場合は古いやりとりから省く */
+  let size=msgs.reduce((n,m)=>n+m.content.length,0);
+  while(msgs.length>2&&size>60000){size-=msgs[0].content.length+msgs[1].content.length;msgs.splice(0,2)}
+  msgs[0]={role:'user',content:head+'\n\n---\n\n'+msgs[0].content};
+  return msgs;
+}
+const failText=e=>e&&e.code==='rate_limited'?'利用が集中しているか、利用枠の上限です。少し待ってください。':e&&e.code==='not_granted'?'AIの利用が許可されていません。':'返事を受け取れませんでした。';
+async function reply(id,web){
+  const t=threads[id];if(!t||!sample||busy[id])return;
+  delete errors[id];
+  if(web!=null&&t.messages.length)t.messages.at(-1).web=web;
+  const search=canSearch&&!!t.messages.at(-1)?.web;
+  const run=busy[id]={text:search?'考え中…（必要なら検索します）':'',ctl:new AbortController()};render();
+  let frame=0;
+  try{
+    const opts={cache:false,signal:run.ctl.signal,onText:({text})=>{
+      run.text=text;
+      if(!frame)frame=requestAnimationFrame(()=>{frame=0;if(busy[id]!==run)return;if(id===focus)renderLog($('mlog'),id);else if(id===active)renderLog($('blog'),id)});
+    }};
+    if(search)opts.webSearch=true;
+    const r=await sample(buildInput(t),opts);
+    if(threads[id]!==t)return;
+    const m={role:'assistant',content:r.text+(r.truncated?'\n\n（長いため途中で切れました）':'')};
+    if(r.sources?.length)m.sources=r.sources.slice(0,8).map(s=>({url:String(s.url),title:String(s.title||s.url)}));
+    t.messages.push(m);
+  }catch(e){
+    if(threads[id]!==t)return;
+    errors[id]=failText(e);
+  }finally{if(busy[id]===run)delete busy[id]}
+  save(id);render();
+}
+function send(id,input,web){
+  const text=input.value.trim();const t=threads[id];
+  if(!text||!t||!sample||busy[id])return;
+  /* 失敗して返事がない発言は、次の発言とまとめる */
+  const last=t.messages[t.messages.length-1];
+  if(last&&last.role==='user')last.content+='\n\n'+text;else t.messages.push({role:'user',content:text});
+  input.value='';save(id);reply(id,web);
+  const box=id===focus?$('mlog'):$('blog');box.scrollTop=box.scrollHeight;
+}
+function newBranch(term,parent,index){
+  term=term.trim().replace(/\s+/g,' ').slice(0,60);
+  if(!term||!sample||!ready||!threads[parent])return;
+  const id=uid();
+  threads[id]={id,parent,index,term,created:Date.now(),messages:[{role:'user',content:'「'+term+'」について、この文脈での意味を詳しく教えて。'}]};
+  save(id);openSide(id);reply(id,$('bweb').checked);
+}
+/* 持ち帰り: 本筋の入力欄に入れるだけ。送るのは利用者 */
+async function bringBack(b,button,summary){
+  let body=b.messages.filter(m=>m.role==='assistant').at(-1)?.content;
+  if(!body)return;
+  if(summary){
+    button.disabled=true;button.textContent='まとめ中…';
+    try{
+      const log=b.messages.map(m=>m.content).join('\n\n').slice(-20000);
+      body=(await sample('次は「'+b.term+'」を深掘りしたやりとりです。本筋の会話に持ち帰る要点を、2〜3文の日本語でまとめてください。要点だけを出力してください。\n\n'+log,{cache:false})).text;
+    }catch(e){$('status').textContent=failText(e);render();return}
+  }
+  go('main');
+  const box=$('min');
+  box.value=(box.value?box.value+'\n':'')+'（枝「'+b.term+'」のメモ）'+body;
+  box.focus();
+}
+function remove(id){
+  kidsOf(id).forEach(b=>remove(b.id));
+  const parent=threads[id]?.parent;
+  if(busy[id])busy[id].ctl.abort();
+  delete busy[id];delete errors[id];delete threads[id];
+  if(focus===id){focus=parent||'main';$('min').value=drafts[focus]||''}
+  if(active===id)active=null;
+  store();saveView();
+  if(col)saving[id]=(saving[id]||Promise.resolve()).then(()=>col.doc(id).delete()).catch(()=>{$('status').textContent='削除を保存できませんでした'});
+  render();
+}
+function confirmTwice(button,fn){
+  if(button.dataset.sure){delete button.dataset.sure;fn();return}
+  const label=button.textContent;button.dataset.sure='1';button.textContent='もう一度押すと消えます';
+  setTimeout(()=>{delete button.dataset.sure;button.textContent=label},3000);
+}
+$('reset').onclick=()=>ready&&confirmTwice($('reset'),()=>{
+  go('main');
+  kidsOf('main').forEach(b=>remove(b.id));
+  if(busy.main)busy.main.ctl.abort();
+  delete busy.main;delete errors.main;
+  threads.main={id:'main',parent:null,messages:[]};save('main');render();
+});
+
+/* 言葉の選択 */
+let picked=null;
+document.addEventListener('selectionchange',()=>{
+  const s=getSelection();const text=s.toString().trim();
+  const node=n=>n&&(n.nodeType===1?n:n.parentElement).closest('.msg[data-thread]');
+  const a=node(s.anchorNode),f=node(s.focusNode);
+  if(!text||text.length>60||!a||a!==f||!sample){$('pop').hidden=true;return}
+  picked={text,parent:a.dataset.thread,index:Number(a.dataset.index)};
+  const r=s.getRangeAt(0).getBoundingClientRect();const p=$('pop');p.hidden=false;
+  p.style.left=Math.max(8,Math.min(r.left,innerWidth-p.offsetWidth-8))+'px';
+  p.style.top=(r.bottom+44<innerHeight?r.bottom+8:r.top-44)+'px';
+});
+$('pop').onpointerdown=e=>e.preventDefault();
+$('pop').onclick=()=>{if(!picked)return;$('pop').hidden=true;getSelection().removeAllRanges();newBranch(picked.text,picked.parent,picked.index)};
+$('manual').onsubmit=e=>{
+  e.preventDefault();
+  const p=active||focus;
+  newBranch($('term').value,p,threads[p].messages.length-1);$('term').value='';
+};
+for(const [form,input,web,id] of [['mform','min','mweb',()=>focus],['bform','bin','bweb',()=>active]]){
+  $(form).onsubmit=e=>{e.preventDefault();send(id(),$(input),$(web).checked)};
+  $(input).onkeydown=e=>{if(e.key==='Enter'&&(e.ctrlKey||e.metaKey)&&!e.isComposing){e.preventDefault();send(id(),$(input),$(web).checked)}};
+}
+$('close').onclick=()=>document.body.classList.remove('side');
+$('sidebtn').onclick=()=>{document.body.classList.remove('map');document.body.classList.toggle('side')};
+$('mapbtn').onclick=()=>{document.body.classList.remove('side');document.body.classList.toggle('map')};
+
+/* 再読み込みで入力途中の文を残す */
+const hot=window.claude?.hot;
+hot?.snapshot(()=>({min:$('min').value,bin:$('bin').value,focus,active}));
+const restore=d=>{
+  if(!d)return;
+  if(threads[d.focus])focus=d.focus;if(threads[d.active])active=d.active;
+  $('min').value=d.min||'';$('bin').value=d.bin||'';$('mweb').checked=focus!=='main';render();
+};
+
+async function start(){
+  render();$('status').textContent='読み込み中…';
+  const use=async n=>window.claude?.use?await window.claude.use(n):null;
+  const [s,db,user]=await Promise.all([use('sample'),use('db'),use('user')]);
+  sample=s;
+  try{canSearch=!!(sample&&(await sample.limits()).webSearch)}catch(e){}
+  if(!canSearch)for(const id of ['mweb','bweb']){$(id).checked=false;$(id).parentElement.hidden=true}
+  let local=null;try{local=JSON.parse(localStorage.getItem(KEY))}catch(e){}
+  let loaded=false,failed=false;
+  if(db&&user){
+    try{
+      const c=db.collection('data/users/'+await user.id());
+      const snap=await Promise.race([c.get(),new Promise((_,no)=>setTimeout(()=>no(new Error('timeout')),10000))]);
+      col=c;
+      snap.docs.forEach(d=>{const t=JSON.parse(JSON.stringify(d.data()));if(t.id){threads[t.id]=t;loaded=true}});
+    }catch(e){failed=true}
+  }
+  if(!loaded&&local?.main)threads=local;
+  ready=true;
+  $('status').textContent=!sample?'この画面ではAIを使えません。claude.ai でサインインして開いてください。':failed?'保存先に接続できません。このブラウザ内にだけ保存します。':'';
+  let v=null;try{v=JSON.parse(localStorage.getItem(VIEW))}catch(e){}
+  if(threads[v?.focus])focus=v.focus;if(threads[v?.active])active=v.active;
+  $('mweb').checked=canSearch&&focus!=='main';
+  render();
+  if(hot?.ready)hot.ready(restore);else restore(hot?.data);
+}
+start();
+</script>
+</body>
+</html>
