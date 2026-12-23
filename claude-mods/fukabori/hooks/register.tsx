@@ -195,6 +195,8 @@ export const register: Register = on => {
     await $.command.register({ name: 'fukabori', description: '深掘りパネルを開く(言葉は ？？言葉 で指定)', immediate: true })
     // 再読み込みで中断した返事の「考え中」を消す
     await update($, branches, list => list.map(b => ({ ...b, busy: '' })))
+    // 何も送らなくても見えるように、最初からパネルを開く
+    void openPane($)
     return next(e)
   })
 
