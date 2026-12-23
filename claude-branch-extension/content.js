@@ -1,4 +1,4 @@
-// claude.ai の画面に深掘りパネルを置き、会話を読み取る(書き込みはしない)
+// claude.ai の画面に深掘りパネルを置き、会話を読み取る
 (() => {
   const USER = '[data-testid="user-message"]'
   const host = document.createElement('div')
@@ -115,39 +115,26 @@
   })
   pick.onpointerdown = e => e.preventDefault()
 
+  /** 入力欄に入れるだけ。送信は利用者がする */
+  function insert(text) {
+    const box = document.querySelector('div.ProseMirror[contenteditable="true"], div[contenteditable="true"]')
+    if (!box) return false
+    box.focus()
+    getSelection().selectAllChildren(box)
+    getSelection().collapseToEnd()
+    return document.execCommand('insertText', false, (box.innerText.trim() ? '\n' : '') + text)
+  }
+
   chrome.runtime.onMessage.addListener((m, sender, reply) => {
     if (sender.id !== chrome.runtime.id) return
     if (m.type === 'read') {
       reply({ path: location.pathname, messages: read().map(({ role, text }) => ({ role, text })), pending })
       pending = null
     } else if (m.type === 'layout') { layout(m.mode); reply(true) }
-    else if (m.type === 'go' && m.path.startsWith('/')) {
-      // 移動先でもパネルを開き、主役にする時は入力欄に引き継ぎ文を入れる
-      sessionStorage.setItem('branch-go', JSON.stringify({ insert: m.insert || '' }))
-      reply(true)
-      location.assign(location.origin + m.path)
-    }
+    else if (m.type === 'insert') reply(insert(m.text))
     else if (m.type === 'scroll') {
       read()[m.at]?.el.scrollIntoView({ block: 'start', behavior: 'smooth' })
       reply(true)
     }
   })
-
-  /* 移動してきた直後の処理。引き継ぎ文は入力欄に入れるだけで、送信はしない */
-  const go = JSON.parse(sessionStorage.getItem('branch-go') || 'null')
-  if (go) {
-    sessionStorage.removeItem('branch-go')
-    layout('side')
-    let tries = 0
-    const insert = () => {
-      if (!go.insert) return
-      const box = document.querySelector('div.ProseMirror[contenteditable="true"], div[contenteditable="true"]')
-      if (!box) { if (++tries < 40) setTimeout(insert, 300); return }
-      box.focus()
-      getSelection().selectAllChildren(box)
-      getSelection().collapseToEnd()
-      document.execCommand('insertText', false, go.insert)
-    }
-    setTimeout(insert, 500)
-  }
 })()

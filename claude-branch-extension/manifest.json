@@ -1,7 +1,7 @@
 {
   "manifest_version": 3,
   "name": "Claude 枝分かれ深掘り",
-  "version": "0.5.0",
+  "version": "0.6.0",
   "description": "claude.ai の会話の横で、本筋に影響を与えずに言葉を枝分かれで深掘りする",
   "permissions": ["storage"],
   "host_permissions": ["https://api.anthropic.com/*"],

@@ -27,12 +27,9 @@ async function poll() {
       if (saved) chat = saved
       else if (path === '/new' && r.path.startsWith('/chat/')) { chrome.storage.local.remove(key(path)); persist(r.path) }
       else chat = { branches: {}, current: null }
-      // 送らないまま時間が経った引き継ぎは忘れる
-      if (r.path === '/new' && chat.origin && Date.now() - chat.origin.at > 600000) chat = { branches: {}, current: null }
       path = r.path
     }
     main = r.messages
-    await link()
     if (changed) render()
     if (r.pending) newBranch(r.pending.term, null, r.pending.at)
   } catch (e) {
@@ -193,28 +190,18 @@ function select(id) {
   persist(); render()
   $('log').scrollTop = $('log').scrollHeight
 }
-const mark = term => `(枝「${term}」を主役にして続けます)`
-
-/** claude.ai の新しいチャットを開き、この枝の話を引き継ぐ。元のチャットは変わらない */
+/** この枝で話したことを、今のチャットの入力欄に入れる。送ると本筋の続きになる */
 async function lead(b) {
-  if (b.chatPath) return tell({ type: 'go', path: b.chatPath })
   const talk = [...inherited(b), ...b.messages].map(m => (m.role === 'user' ? '私: ' : 'AI: ') + m.content).join('\n\n')
-  const handoff = [mark(b.term), '別の会話から分かれた話題を、ここで続けたいです。下は参考です。まず要点を短くまとめて、次の質問を待ってください。',
-    '【元の会話】\n' + (b.context.slice(-5000) || '(なし)'), '【枝で話したこと】\n' + talk.slice(-5000)].join('\n\n')
-  await persist('/new', { branches: {}, current: null, origin: { path, id: b.id, term: b.term, at: Date.now(), handoff } })
-  await tell({ type: 'go', path: '/new', insert: handoff })
-}
-/** 送信されて URL が決まったら、元の枝に「主役のチャット」を覚えさせる */
-async function link() {
-  const o = chat.origin
-  if (!o || o.linked || !path.startsWith('/chat/') || !main.length) return
-  // 別のチャットを開いただけなら、引き継ぎは付けない
-  if (!main[0].text.includes(mark(o.term).slice(1, -1))) { delete chat.origin; persist(); return }
-  o.linked = true
-  delete o.handoff
-  persist()
-  const from = (await chrome.storage.local.get(key(o.path)))[key(o.path)]
-  if (from?.branches[o.id]) { from.branches[o.id].chatPath = path; persist(o.path, from) }
+  const text = `ここからは「${b.term}」を主な話題にします。下は別の場所で話した内容です。踏まえたうえで、次の質問を待ってください。\n\n${talk.slice(-6000)}`
+  if (await tell({ type: 'insert', text })) {
+    b.led = true
+    persist(); render()
+    $('notice').textContent = '入力欄に入れました。確認して送信してください。'
+  } else {
+    const copy = btn('引き継ぎ文をコピー', () => navigator.clipboard.writeText(text).then(() => { copy.textContent = 'コピーしました' }))
+    $('notice').replaceChildren('入力欄に入れられませんでした。', copy)
+  }
 }
 
 /* ---- 表示 ---- */
@@ -262,7 +249,7 @@ function renderHead() {
     if (!del.dataset.sure) { del.dataset.sure = '1'; del.textContent = 'もう一度押すと消えます'; return }
     remove(b.id)
   })
-  $('head').replaceChildren(crumb, btn(b.chatPath ? '主役のチャットを開く' : 'この枝を主役にする', () => lead(b), 'primary'), del)
+  $('head').replaceChildren(crumb, btn('この枝を主役にする', () => lead(b), 'primary'), del)
 }
 function remove(id) {
   list().filter(b => b.parent === id).forEach(b => remove(b.id))
@@ -318,7 +305,7 @@ function renderGraph() {
     g.append(s('rect', { x: 0, y: r.y - H / 2 + 1, width, height: H - 2, rx: 6, fill: is ? 'var(--tint)' : 'transparent' }))
     g.append(s('circle', { cx: r.x, cy: r.y, r: is ? 7 : 5, fill: is ? color : 'var(--panel)', stroke: color, 'stroke-width': 2 }))
     const t = s('text', { x: r.x + 12, y: r.y + 4 })
-    t.textContent = (is ? '◀いまここ ' : r.b?.chatPath && !r.index ? '★' : '') + label.slice(0, 15) + (label.length > 15 ? '…' : '')
+    t.textContent = (is ? '◀いまここ ' : r.b?.led && !r.index ? '★' : '') + label.slice(0, 15) + (label.length > 15 ? '…' : '')
     if (is || r.b?.id === chat.current) t.setAttribute('font-weight', '700')
     g.append(t)
     const move = async () => {
@@ -334,20 +321,12 @@ function renderGraph() {
   $('graph').replaceChildren(svg)
 }
 function render() {
-  const o = chat.origin
-  $('back').hidden = !o
-  $('title').textContent = o ? `★ 枝「${o.term}」が主役` : '枝分かれ深掘り'
-  $('notice').textContent = o?.handoff && !main.length ? '入力欄の引き継ぎ文を確認して、送信してください。' : `本筋から読み取った発言: あなた ${main.filter(m => m.role === 'user').length}件・Claude ${main.filter(m => m.role === 'assistant').length}件`
-  if (o?.handoff && !main.length) {
-    const copy = btn('引き継ぎ文をコピー', () => navigator.clipboard.writeText(o.handoff).then(() => { copy.textContent = 'コピーしました' }))
-    $('notice').append(' 入っていないときは ', copy)
-  }
+  $('notice').textContent = `本筋から読み取った発言: あなた ${main.filter(m => m.role === 'user').length}件・Claude ${main.filter(m => m.role === 'assistant').length}件`
   renderGraph(); renderHead(); renderLog()
   $('send').disabled = !current() || !!busy[chat.current]
 }
 
 /* ---- 操作 ---- */
-$('back').onclick = () => tell({ type: 'go', path: chat.origin.path })
 $('settings').onclick = () => chrome.runtime.openOptionsPage()
 $('close').onclick = () => tell({ type: 'layout', mode: 'closed' })
 $('manual').onsubmit = e => { e.preventDefault(); newBranch($('term').value, null, undefined, undefined, true); $('term').value = '' }
