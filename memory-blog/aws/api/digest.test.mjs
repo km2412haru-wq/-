@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { buildMail, excerpt, jstDayStart, selectPosts, searchRange } from "./digest.mjs";
+import { buildMail, cutToBytes, mailBody, excerpt, jstDayStart, selectPosts, searchRange } from "./digest.mjs";
 
 const DAY = 864e5;
 // 2026-12-17 07:00 日本時間 = 2026-12-16 22:00 UTC
@@ -41,7 +41,7 @@ test("件名は英語(ASCII, 100字未満)、本文は日本語", () => {
   assert.equal(mail.subject, "Memory Blog: 2 posts to look back on");
   assert.match(mail.message, /【7日前】にこんなのやりましたよ/);
   assert.match(mail.message, /【3日前】にこんなのやりましたよ/);
-  assert.match(mail.message, /タイトル: t-a/);
+  assert.match(mail.message, /■ t-a/);
   assert.match(mail.message, /https:\/\/example\.invalid\//);
 });
 
@@ -56,4 +56,26 @@ test("要点: 画像・コード・記号を除き、120字で切る", () => {
   const long = excerpt("あ".repeat(200));
   assert.equal([...long].length, 121);
   assert.ok(long.endsWith("…"));
+});
+
+test("記事は要約せず、そのまま入る(記号もそのまま)", () => {
+  const body = "## 見出し\n\n**太字**の文。\n\n- 項目1\n- 項目2\n\n" + "あ".repeat(300);
+  const mail = buildMail([{ days: 1, post: { title: "題", body } }], "https://example.invalid/");
+  assert.ok(mail.message.includes(body));
+  assert.ok(!mail.message.includes("…"));
+});
+
+test("画像の行は入れない", () => {
+  const out = mailBody("前\n\n![画像](img:abc123|50)\n\n後");
+  assert.equal(out, "前\n\n後");
+  assert.ok(!out.includes("img:"));
+});
+
+test("長い記事は切って、切ったと書く。全体は256KBに収まる", () => {
+  const big = "あ".repeat(100000);
+  const items = [1, 2, 3].map((n) => ({ days: 1, post: { title: "t" + n, body: big } }));
+  const mail = buildMail(items, "https://example.invalid/");
+  assert.ok(Buffer.byteLength(mail.message) < 256 * 1024);
+  assert.match(mail.message, /ここで切りました/);
+  assert.equal(cutToBytes("短い", 1000), "短い");
 });

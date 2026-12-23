@@ -37,12 +37,35 @@ export function selectPosts(posts, now) {
   return items.sort((a, b) => b.days - a.days || Number(a.post.created) - Number(b.post.created));
 }
 
-// 対象がなければ null (=送らない)。件名は英語のみ、本文は日本語
+// メールに入れる本文: 記事をそのまま。画像の行だけ取り除く(メールには画像を入れない)
+export const mailBody = (body) =>
+  body
+    .replace(/\r\n?/g, "\n")
+    .replace(/!\[[^\]]*\]\([^)]*\)/g, "")
+    .replace(/^[ \t]+$/gm, "")
+    .replace(/\n{3,}/g, "\n\n")
+    .trim();
+
+// SNS は1通256KBまで。余裕を見て全体で 200,000 バイトに収め、長い記事は途中で切る
+export const MAIL_BUDGET_BYTES = 200000;
+export const cutToBytes = (text, maxBytes) => {
+  if (Buffer.byteLength(text) <= maxBytes) return text;
+  let out = "", used = 0;
+  for (const ch of text) {
+    const n = Buffer.byteLength(ch);
+    if (used + n > maxBytes) break;
+    out += ch; used += n;
+  }
+  return out.trimEnd() + "\n\n…(長いので、ここで切りました。続きはサイトで読めます)";
+};
+
+// 対象がなければ null (=送らない)。件名は英語のみ、本文は日本語。記事は要約せず、そのまま入れる
 export function buildMail(items, siteUrl) {
   if (items.length === 0) return null;
   const subject = `Memory Blog: ${items.length} ${items.length === 1 ? "post" : "posts"} to look back on`;
+  const each = Math.floor(MAIL_BUDGET_BYTES / items.length) - 1000; // 見出しなどの分を引く
   const blocks = items.map(({ days, post }) =>
-    [`【${days}日前】にこんなのやりましたよ`, `タイトル: ${post.title}`, `要点: ${excerpt(post.body) || "(本文なし)"}`].join("\n"));
+    [`【${days}日前】にこんなのやりましたよ`, `■ ${post.title}`, cutToBytes(mailBody(post.body) || "(本文なし)", each)].join("\n\n"));
   const message = [...blocks, `記事を読む: ${siteUrl}`].join("\n\n――――――――\n\n");
   return { subject, message };
 }
