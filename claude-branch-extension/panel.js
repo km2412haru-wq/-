@@ -354,4 +354,5 @@ $('pick').onclick = () => {
   newBranch(picked.text, picked.parent, undefined, picked.at)
 }
 
+$('version').textContent = 'v' + chrome.runtime.getManifest().version
 chrome.tabs.getCurrent().then(tab => { tabId = tab.id; poll(); setInterval(poll, 1000) })
