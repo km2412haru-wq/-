@@ -127,14 +127,15 @@ async function askClaude(system, messages, web, onText) {
   const { apiKey, model } = await chrome.storage.local.get(['apiKey', 'model'])
   if (!apiKey) throw new Error('API キーがまだありません。右上の「設定」から入れてください。')
   const body = { model: model || 'claude-opus-5-6', max_tokens: 16000, output_config: { effort: 'medium' }, system, messages: [...messages] }
-  if (web) body.tools = [{ type: 'web_search_20260318', name: 'web_search', max_uses: 3 }]
+  if (web) body.tools = [{ type: 'web_search_20250305', name: 'web_search', max_uses: 3 }]
   const sources = new Map()
-  let text = '', input = 0, output = 0
+  let text = '', input = 0, output = 0, searchError = ''
   for (let i = 0; i < 5; i++) {
     const r = await stream(body, apiKey, t => { text += t; onText(text) })
     input += (r.usage.input_tokens || 0) + (r.usage.cache_read_input_tokens || 0) + (r.usage.cache_creation_input_tokens || 0)
     output += r.usage.output_tokens || 0
     for (const block of r.content) {
+      if (block?.type === 'web_search_tool_result' && !Array.isArray(block.content)) searchError = block.content?.error_code || '不明'
       for (const c of block?.citations || []) if (c.url) sources.set(c.url, c.title || c.url)
       if (block?.type === 'web_search_tool_result' && Array.isArray(block.content)) {
         for (const hit of block.content) if (hit.url && sources.size < 8) sources.set(hit.url, hit.title || hit.url)
@@ -143,6 +144,7 @@ async function askClaude(system, messages, web, onText) {
     if (r.stop === 'refusal') throw new Error('この内容には答えられませんでした。')
     if (r.stop !== 'pause_turn') {
       if (r.stop === 'max_tokens') text += '\n\n(長いため途中で切れました)'
+      if (searchError) text += `\n\n(Web検索がエラーになりました: ${searchError})`
       return { text: text || '(返事が空でした)', sources: [...sources].slice(0, 8).map(([url, title]) => ({ url, title })), input, output }
     }
     body.messages.push({ role: 'assistant', content: r.content.filter(Boolean) })
@@ -317,7 +319,7 @@ function render() {
   const lead = chat.lead && current()
   $('back').hidden = !lead
   $('title').textContent = lead ? `★ 枝「${lead.term}」が主役` : '枝分かれ深掘り'
-  $('notice').textContent = main.length ? `本筋から読み取った発言: ${main.length}件` : '本筋の発言を読み取れていません(会話がまだ無いか、画面の作りが変わった可能性があります)'
+  $('notice').textContent = main.length ? `本筋から読み取った発言: あなた ${main.filter(m => m.role === 'user').length}件・Claude ${main.filter(m => m.role === 'assistant').length}件` : '本筋の発言を読み取れていません(会話がまだ無いか、画面の作りが変わった可能性があります)'
   $('manual').hidden = !!lead
   renderGraph(); renderHead(); renderLog()
   $('send').disabled = !current() || !!busy[chat.current]

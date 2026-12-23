@@ -1,7 +1,6 @@
 // claude.ai の画面に深掘りパネルを置き、会話を読み取る(書き込みはしない)
 (() => {
   const USER = '[data-testid="user-message"]'
-  const AI = '.font-claude-response, .font-claude-message'
   const host = document.createElement('div')
   const root = host.attachShadow({ mode: 'closed' })
   root.innerHTML = `<style>
@@ -63,19 +62,47 @@
   }
   toggle.onclick = () => layout('side')
 
-  /** 画面の発言を上から順に返す */
-  function nodes() {
-    const all = [...document.querySelectorAll(`${USER}, ${AI}`)]
-    return all.filter(n => !all.some(o => o !== n && o.contains(n)))
+  const SKIP = 'button, [role="button"], input, textarea, select, nav, svg, style, script, [contenteditable="true"], [aria-hidden="true"], .sr-only'
+  const after = (a, b) => !!(a.compareDocumentPosition(b) & Node.DOCUMENT_POSITION_FOLLOWING)
+
+  /*
+   * 画面の発言を上から順に返す。
+   * Claude の返事は見た目の目印(class)が変わりやすいので探さず、
+   * 「自分の発言から次の自分の発言(または入力欄)までの文章」を返事とみなす。
+   */
+  function read() {
+    const main = document.querySelector('main') || document.body
+    const users = [...document.querySelectorAll(USER)].filter(n => !n.parentElement.closest(USER))
+    const box = document.querySelector('div.ProseMirror[contenteditable="true"], div[contenteditable="true"]')
+    const replies = users.map(() => ({ role: 'assistant', text: '', el: null, block: null }))
+    const walker = document.createTreeWalker(main, NodeFilter.SHOW_TEXT)
+    let i = -1
+    for (let node = walker.nextNode(); node; node = walker.nextNode()) {
+      while (users[i + 1] && (users[i + 1].contains(node) || after(users[i + 1], node))) i++
+      const p = node.parentElement
+      if (i < 0 || users[i].contains(node) || !node.textContent.trim()) continue
+      if (box && after(box, node)) break
+      if (p.closest(SKIP) || (p.checkVisibility && !p.checkVisibility())) continue
+      const reply = replies[i], block = p.closest('p, li, tr, pre, h1, h2, h3, h4, h5, h6, blockquote, div')
+      if (reply.el && block !== reply.block) reply.text += '\n'
+      reply.el ||= p
+      reply.block = block
+      reply.text += node.textContent
+    }
+    return users.flatMap((el, n) => [{ role: 'user', text: el.innerText.trim(), el }, replies[n]])
+      .map(m => ({ role: m.role, text: m.text.trim(), el: m.el }))
+      .filter(m => m.text)
   }
-  const read = () => nodes().map(n => ({ role: n.matches(USER) ? 'user' : 'assistant', text: n.innerText.trim() })).filter(m => m.text)
 
   document.addEventListener('selectionchange', () => {
     const s = getSelection(), text = s.toString().trim()
     const el = s.anchorNode && (s.anchorNode.nodeType === 1 ? s.anchorNode : s.anchorNode.parentElement)
-    const list = nodes().filter(n => n.innerText.trim())
-    const at = el ? list.findIndex(n => n.contains(el)) : -1
-    if (!text || text.length > 60 || at < 0) { pick.style.display = 'none'; return }
+    let at = -1
+    if (text && text.length <= 60 && el && (document.querySelector('main') || document.body).contains(el) && !el.closest(SKIP)) {
+      // 選んだ場所より前で始まる、いちばん後ろの発言
+      read().forEach((m, n) => { if (m.el === el || m.el.contains(el) || after(m.el, el)) at = n })
+    }
+    if (at < 0) { pick.style.display = 'none'; return }
     const r = s.getRangeAt(0).getBoundingClientRect()
     pick.style.display = 'block'
     pick.style.left = Math.max(8, Math.min(r.left, innerWidth - 150)) + 'px'
@@ -92,11 +119,11 @@
   chrome.runtime.onMessage.addListener((m, sender, reply) => {
     if (sender.id !== chrome.runtime.id) return
     if (m.type === 'read') {
-      reply({ path: location.pathname, messages: read(), pending })
+      reply({ path: location.pathname, messages: read().map(({ role, text }) => ({ role, text })), pending })
       pending = null
     } else if (m.type === 'layout') { if (!m.keep || frame.classList.contains('open')) layout(m.mode); reply(true) }
     else if (m.type === 'scroll') {
-      nodes().filter(n => n.innerText.trim())[m.at]?.scrollIntoView({ block: 'start', behavior: 'smooth' })
+      read()[m.at]?.el.scrollIntoView({ block: 'start', behavior: 'smooth' })
       reply(true)
     }
   })
