@@ -194,27 +194,6 @@ async function setLead(on) {
   render()
 }
 
-/* ---- 持ち帰り:claude.ai の入力欄に入れるだけ。送るのは利用者 ---- */
-async function bringBack(b, summary, button) {
-  let body = b.messages.filter(m => m.role === 'assistant').at(-1)?.content
-  if (!body) return
-  if (summary) {
-    button.disabled = true
-    button.textContent = 'まとめ中…'
-    try {
-      const talk = b.messages.map(m => m.content).join('\n\n').slice(-20000)
-      body = (await askClaude('要点だけを出力してください。', [{ role: 'user', content: `次は「${b.term}」を深掘りしたやりとりです。本筋に持ち帰る要点を、2〜3文の日本語でまとめてください。\n\n${talk}` }], false, () => {})).text
-    } catch (e) { $('notice').textContent = e.message; render(); return }
-  }
-  const text = `(枝「${b.term}」のメモ)${body}`
-  await setLead(false)
-  if (!(await tell({ type: 'insert', text }))) {
-    await navigator.clipboard.writeText(text).then(
-      () => { $('notice').textContent = '入力欄に入れられないのでコピーしました。貼り付けてください。' },
-      () => { $('notice').textContent = '入力欄に入れられませんでした。答えを選んでコピーしてください。' })
-  }
-}
-
 /* ---- 表示 ---- */
 function markdown(node, text) {
   node.innerHTML = DOMPurify.sanitize(marked.parse(text), { FORBID_TAGS: ['style', 'form', 'input', 'button', 'img'], FORBID_ATTR: ['style', 'id', 'class'] })
@@ -256,15 +235,11 @@ function renderHead() {
   $('head').hidden = !b
   if (!b) return
   const crumb = el('div', 'crumb', '本筋 › ' + trail(b).map(x => x.term).join(' › '))
-  const answered = b.messages.some(m => m.role === 'assistant')
-  const sum = btn('要点を持ち帰る', () => bringBack(b, true, sum))
-  const last = btn('直近の答えを持ち帰る', () => bringBack(b, false))
-  sum.disabled = !answered || !!busy[b.id]; last.disabled = !answered
   const del = btn('この枝を消す', () => {
     if (!del.dataset.sure) { del.dataset.sure = '1'; del.textContent = 'もう一度押すと消えます'; return }
     remove(b.id)
   })
-  $('head').replaceChildren(crumb, ...(chat.lead ? [] : [btn('この枝を主役にする', () => setLead(true), 'primary')]), sum, last, del)
+  $('head').replaceChildren(crumb, ...(chat.lead ? [] : [btn('この枝を主役にする', () => setLead(true), 'primary')]), del)
 }
 function remove(id) {
   list().filter(b => b.parent === id).forEach(b => remove(b.id))

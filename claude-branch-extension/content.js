@@ -1,4 +1,4 @@
-// claude.ai の画面に深掘りパネルを置き、会話の読み取りと入力欄への書き込みを行う
+// claude.ai の画面に深掘りパネルを置き、会話を読み取る(書き込みはしない)
 (() => {
   const USER = '[data-testid="user-message"]'
   const AI = '.font-claude-response, .font-claude-message'
@@ -14,7 +14,6 @@
   </style><button id="toggle" type="button">⑂ 深掘り</button><button id="pick" type="button">⑂ 枝で深掘り</button>`
   const frame = document.createElement('iframe')
   frame.src = chrome.runtime.getURL('panel.html')
-  frame.allow = 'clipboard-write'
   frame.title = '枝分かれ深掘り'
   root.append(frame)
   document.documentElement.append(host)
@@ -55,23 +54,12 @@
   })
   pick.onpointerdown = e => e.preventDefault()
 
-  function insert(text) {
-    const box = document.querySelector('div.ProseMirror[contenteditable="true"], div[contenteditable="true"]')
-    if (!box) return false
-    box.focus()
-    const s = getSelection()
-    s.selectAllChildren(box)
-    s.collapseToEnd()
-    return document.execCommand('insertText', false, (box.innerText.trim() ? '\n' : '') + text)
-  }
-
   chrome.runtime.onMessage.addListener((m, sender, reply) => {
     if (sender.id !== chrome.runtime.id) return
     if (m.type === 'read') {
       reply({ path: location.pathname, messages: read(), pending })
       pending = null
     } else if (m.type === 'layout') { if (!m.keep || frame.classList.contains('open')) layout(m.mode); reply(true) }
-    else if (m.type === 'insert') reply(insert(m.text))
     else if (m.type === 'scroll') {
       nodes().filter(n => n.innerText.trim())[m.at]?.scrollIntoView({ block: 'start', behavior: 'smooth' })
       reply(true)
